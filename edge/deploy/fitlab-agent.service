@@ -1,0 +1,33 @@
+[Unit]
+Description=Fitness Lab edge agent
+Wants=network-online.target chrony.service
+After=network-online.target chrony.service
+
+[Service]
+Type=simple
+User=fitlab
+Group=fitlab
+# camera (video, render), I2C sensor (i2c), GPIO (gpio)
+SupplementaryGroups=video render i2c gpio
+EnvironmentFile=/etc/fitlab/agent.env
+WorkingDirectory=/opt/fitlab
+ExecStart=/opt/fitlab/venv/bin/python -m agent.main
+Restart=always
+RestartSec=3
+# Video is buffered in RAM, so keep the agent from taking the whole Pi down with it.
+MemoryMax=2G
+
+# Hardening (the camera and I2C need real device nodes, so PrivateDevices stays off)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/dev/shm
+
+[Install]
+WantedBy=multi-user.target

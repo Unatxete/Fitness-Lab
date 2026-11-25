@@ -1,0 +1,20 @@
+# Frontal, separate take; knee-over-pedal alignment
+profile: biomech_bike_front
+camera:
+  width: 1280
+  height: 720
+  fps: 120
+  encoder: libav_h264       # final choice pending ADR 0001 (bench_recording.py)
+  encoder_preset: ultrafast
+  denoise: cdn_off
+  autofocus: manual
+  lens_position: 0.4        # 1 / distance in metres
+  shutter_us: 2000
+  analogue_gain: 4.0
+  awb: fixed
+capture:
+  buffer_dir: /dev/shm/fitlab
+  segment_s: 10
+  max_buffer_mb: 1024
+sensors:
+  env: {driver: bme280, bus: 1, address: 0x76, period_s: 10}

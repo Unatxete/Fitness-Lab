@@ -21,3 +21,6 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["sdk/tests", "core/tests", "edge/tests"]
+# several tests/ dirs share a package name: import by file path instead
+addopts = "--import-mode=importlib"
+pythonpath = ["edge/tests"]

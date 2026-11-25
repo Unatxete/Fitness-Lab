@@ -1,0 +1,25 @@
+# Lateral, 2.5-3 m, perpendicular to the bar plane (§3.3)
+profile: strength_vbt
+camera:
+  width: 1280
+  height: 720
+  fps: 120
+  encoder: libav_h264       # final choice pending ADR 0001 (bench_recording.py)
+  encoder_preset: ultrafast
+  denoise: cdn_off
+  autofocus: manual
+  lens_position: 0.36        # 1 / distance in metres
+  shutter_us: 1500
+  analogue_gain: 4.0
+  awb: fixed
+  lores: {width: 640, height: 360}
+live:
+  tracker: bright_circle    # white circle on black (§10.1)
+  roi_px: 60
+  publish_topic: lab/{station}/live/strength_vbt
+capture:
+  buffer_dir: /dev/shm/fitlab
+  segment_s: 10
+  max_buffer_mb: 1024
+sensors:
+  env: {driver: bme280, bus: 1, address: 0x76, period_s: 10}
