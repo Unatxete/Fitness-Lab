@@ -1,0 +1,22 @@
+id: strength_vbt
+name: Fuerza y VBT
+version: 0.1.0
+requires:
+  sensors: [camera]              # solo cámara; sin encoder
+  gpu: false
+edge_profile: strength_vbt
+subscribes: [clip.uploaded, trial.closed]
+protocols:
+  - id: load_velocity_profile
+    name: Perfil carga-velocidad
+    exercises: [back_squat, bench_press, deadlift]
+  - id: training_set
+    name: Serie de entrenamiento
+metrics:
+  - {id: mcv, name: Velocidad media concéntrica, unit: m/s, better: higher, level: rep}
+  - {id: mpv, name: Velocidad media propulsiva, unit: m/s, better: higher, level: rep}
+  - {id: pv, name: Velocidad pico, unit: m/s, better: higher, level: rep}
+  - {id: rom, name: Recorrido, unit: m, better: none, level: rep}
+  - {id: velocity_loss, name: Pérdida de velocidad, unit: "%", better: lower, level: trial}
+  - {id: e1rm, name: 1RM estimado, unit: kg, better: higher, level: session}
+panels: [vbt_set, bar_path, load_velocity_profile]
