@@ -1,15 +1,23 @@
-"""Pure MQTT message handling (CLAUDE.md §9.1); no broker needed to test it."""
+"""Pure MQTT message handling (CLAUDE.md §9.1); no broker needed to test it.
+
+Trust model: the topic's station id is authenticated by the broker (per-station
+credentials + ACL, see infra/mosquitto/acl). Payload fields are NOT trusted: a
+session_id in a payload is only honoured if that session belongs to the topic's
+station and is currently running.
+"""
 
 from __future__ import annotations
 
 import json
 import logging
+import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.events.live import LiveHub
+from app.models import Session as LabSession
 from app.models import Station, timeseries
 
 log = logging.getLogger(__name__)
@@ -27,6 +35,19 @@ def _ts(payload: dict) -> datetime:
     if isinstance(ns, int) and ns > 0:
         return datetime.fromtimestamp(ns / 1e9, UTC)
     return datetime.now(UTC)
+
+
+def _running_session_id(db: Session, raw_id: object, station_id: str) -> uuid.UUID | None:
+    """The session id if it is running on this station, else None."""
+    try:
+        sid = uuid.UUID(str(raw_id))
+    except ValueError:
+        return None
+    s = db.get(LabSession, sid)
+    if s is None or s.station_id != station_id or s.status != "running":
+        log.warning("rejected message: session %s not running on station %s", raw_id, station_id)
+        return None
+    return sid
 
 
 def handle_message(topic: str, raw: bytes, factory: sessionmaker[Session], hub: LiveHub) -> None:
@@ -53,14 +74,17 @@ def handle_message(topic: str, raw: bytes, factory: sessionmaker[Session], hub: 
             db.add(st)
             db.commit()
     elif kind == "telemetry" and len(parts) == 5:
-        sid, value = payload.get("session_id"), payload.get("value")
-        if sid is None or not isinstance(value, int | float):
+        raw_sid, value = payload.get("session_id"), payload.get("value")
+        if raw_sid is None or not isinstance(value, int | float) or isinstance(value, bool):
             return  # telemetry outside a session is not stored
         with factory() as db:
+            sid = _running_session_id(db, raw_sid, station_id)
+            if sid is None:
+                return
             db.execute(
                 insert(timeseries).values(
                     time=_ts(payload),
-                    session_id=_uuid(sid),
+                    session_id=sid,
                     device_id=parts[3],
                     channel=parts[4],
                     value=float(value),
@@ -68,10 +92,8 @@ def handle_message(topic: str, raw: bytes, factory: sessionmaker[Session], hub: 
             )
             db.commit()
     elif kind in ("live", "events") and payload.get("session_id"):
-        hub.publish(str(payload["session_id"]), {"topic": topic, **payload})
-
-
-def _uuid(v: str):
-    import uuid
-
-    return uuid.UUID(str(v))
+        with factory() as db:
+            sid = _running_session_id(db, payload["session_id"], station_id)
+        if sid is not None:
+            # topic last so a payload cannot spoof it
+            hub.publish(str(sid), {**payload, "topic": topic})

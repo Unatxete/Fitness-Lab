@@ -11,7 +11,7 @@ router = APIRouter()
 
 @router.websocket("/ws/live/{session_id}")
 async def live(ws: WebSocket, session_id: str):
-    if not ws_authorized(ws):
+    if not ws_authorized(ws, session_id):
         await ws.close(code=1008)
         return
     hub = ws.app.state.hub

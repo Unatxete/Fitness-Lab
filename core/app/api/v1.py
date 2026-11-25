@@ -138,6 +138,13 @@ def get_session(session_id: uuid.UUID, db: Db):
     return _session_or_404(db, session_id)
 
 
+@router.post("/sessions/{session_id}/ws-ticket")
+def ws_ticket(session_id: uuid.UUID, request: Request, db: Db):
+    """Single-use ticket (30 s) to open /ws/live/{session_id} without the API key in the URL."""
+    s = _session_or_404(db, session_id)
+    return {"ticket": request.app.state.tickets.issue(str(s.id)), "expires_in": 30}
+
+
 @router.post("/sessions/{session_id}/start", response_model=schemas.SessionOut)
 def start_session(
     session_id: uuid.UUID,

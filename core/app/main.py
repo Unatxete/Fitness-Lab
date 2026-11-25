@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import ws
+from app.api.auth import TicketStore
 from app.api.v1 import router
 from app.config import Settings, get_settings
 from app.db import make_engine, make_session_factory
@@ -68,6 +69,7 @@ def create_app(
     app.state.session_factory = factory
     app.state.registry = registry
     app.state.hub = hub
+    app.state.tickets = TicketStore()
     app.state.storage = LocalStorage(settings.storage_dir)
     app.state.bus = bus or LoggingBus()
     app.state.publisher = publisher or LoggingPublisher()
