@@ -177,6 +177,8 @@ def test_ticket_endpoint_requires_api_key(client):
     assert TestClient(client.app).post(f"/api/v1/sessions/{sid}/ws-ticket").status_code == 401
 
 
-def test_settings_default_is_closed():
-    s = Settings()
+def test_settings_default_is_closed(monkeypatch):
+    for var in ("API_KEY", "AUTH_DISABLED", "MQTT_ENABLED", "QUEUE_ENABLED"):
+        monkeypatch.delenv(var, raising=False)
+    s = Settings(_env_file=None)
     assert s.auth_disabled is False and s.mqtt_enabled is False

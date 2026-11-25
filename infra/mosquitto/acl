@@ -1,0 +1,10 @@
+# The core can read and write every lab topic.
+user core
+topic readwrite lab/#
+
+# Stations log in with username == station id (%u): they only touch their own topics.
+pattern read  lab/%u/cmd
+pattern write lab/%u/status
+pattern write lab/%u/events
+pattern write lab/%u/telemetry/#
+pattern write lab/%u/live/#

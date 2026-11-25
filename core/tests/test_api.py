@@ -98,13 +98,20 @@ def test_api_requires_key(client):
     assert anon.get("/healthz").status_code == 200
 
 
-def test_app_refuses_to_start_without_key(tmp_path):
+def test_app_refuses_to_start_without_key(tmp_path, monkeypatch):
     import pytest
     from app.config import Settings
     from app.main import create_app
 
+    monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("AUTH_DISABLED", raising=False)
+    cfg = Settings(
+        _env_file=None,  # hermetic: ignore a developer's real .env
+        database_url="sqlite+pysqlite:///:memory:",
+        storage_dir=tmp_path,
+    )
     with pytest.raises(RuntimeError):
-        create_app(Settings(database_url="sqlite+pysqlite:///:memory:", storage_dir=tmp_path))
+        create_app(cfg)
 
 
 def test_upload_size_limit_returns_413_and_leaves_no_file(client, tmp_path):

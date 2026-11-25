@@ -1,0 +1,22 @@
+{
+  "title": "Lab — estaciones y ambiente",
+  "uid": "fitlab-lab",
+  "schemaVersion": 39,
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "type": "table", "title": "Estaciones",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 7},
+      "datasource": {"type": "postgres", "uid": "timescale"},
+      "targets": [{"refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT id AS estacion, profile AS perfil, last_seen AS visto, clock_offset_ms AS desfase_ms, (now() - last_seen < interval '30 seconds') AS online FROM stations ORDER BY id"}]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Ambiente (temperatura, presión, humedad)",
+      "gridPos": {"x": 0, "y": 7, "w": 24, "h": 9},
+      "datasource": {"type": "postgres", "uid": "timescale"},
+      "targets": [{"refId": "A", "format": "time_series", "rawQuery": true,
+        "rawSql": "SELECT $__timeGroupAlias(time, '1m'), channel AS metric, avg(value) AS value FROM timeseries WHERE $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1"}]
+    }
+  ]
+}

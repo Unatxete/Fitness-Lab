@@ -10,3 +10,4 @@ dist/
 *.h264
 *.yuv
 dev.db
+infra/mosquitto/passwd

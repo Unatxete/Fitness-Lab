@@ -1,0 +1,8 @@
+.venv
+.git
+**/__pycache__
+.env
+dashboard/node_modules
+data
+dev.db
+infra/mosquitto/passwd
