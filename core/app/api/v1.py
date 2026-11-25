@@ -7,27 +7,45 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fitlab_sdk.events import LabEvent
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from app import schemas
+from app.api.auth import require_api_key
 from app.api.deps import get_bus, get_db, get_publisher, get_registry, get_storage
 from app.events.bus import CommandPublisher, EventBus
-from app.models import Athlete, MediaAsset, Session, Station
+from app.models import Athlete, MediaAsset, Session, Station, Trial, timeseries
 from app.modules.registry import ModuleRegistry
-from app.services.storage import Storage
+from app.services.storage import Storage, UploadTooLarge
 
-router = APIRouter(prefix="/api/v1")
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
 Db = Annotated[DbSession, Depends(get_db)]
-MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 MEDIA_KINDS = {"raw_video", "annotated_video", "fit_file", "plot"}
 
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _env_summary(db: DbSession, session_id: uuid.UUID) -> dict:
+    """Mean/min/max of every telemetry channel recorded during the session."""
+    rows = db.execute(
+        select(
+            timeseries.c.channel,
+            func.avg(timeseries.c.value),
+            func.min(timeseries.c.value),
+            func.max(timeseries.c.value),
+            func.count(),
+        )
+        .where(timeseries.c.session_id == session_id)
+        .group_by(timeseries.c.channel)
+    ).all()
+    return {
+        ch: {"mean": round(avg, 3), "min": lo, "max": hi, "n": n} for ch, avg, lo, hi, n in rows
+    }
 
 
 # --- athletes -------------------------------------------------------------
@@ -153,6 +171,7 @@ def stop_session(
     if s.status != "running":
         raise HTTPException(409, f"session is {s.status}")
     s.status, s.ended_at = "closed", _now()
+    s.env_summary = _env_summary(db, s.id)
     db.commit()
     pub.send(s.station_id, "stop_session", str(s.id), {})
     bus.emit(LabEvent(name="session.closed", ts_ns=time.time_ns(), session_id=str(s.id)))
@@ -162,6 +181,7 @@ def stop_session(
 # --- media ----------------------------------------------------------------
 @router.post("/media", response_model=schemas.MediaOut, status_code=201)
 def upload_media(
+    request: Request,
     db: Db,
     storage: Annotated[Storage, Depends(get_storage)],
     bus: Annotated[EventBus, Depends(get_bus)],
@@ -172,20 +192,28 @@ def upload_media(
     trial_id: Annotated[uuid.UUID | None, Form()] = None,
     fps_nominal: Annotated[float | None, Form()] = None,
     segment_index: Annotated[int | None, Form()] = None,
-    station_id: Annotated[str | None, Form()] = None,
     camera_settings: Annotated[str | None, Form()] = None,
 ):
     if kind not in MEDIA_KINDS:
         raise HTTPException(422, f"kind must be one of {sorted(MEDIA_KINDS)}")
     s = _session_or_404(db, session_id)
+    if trial_id is not None:
+        trial = db.get(Trial, trial_id)
+        if trial is None or trial.session_id != s.id:
+            raise HTTPException(422, "trial_id does not belong to this session")
+    max_bytes = request.app.state.settings.max_upload_mb * 1024 * 1024
     asset_id = uuid.uuid4()
     base = f"{s.id}/{asset_id}"
     suffix = "".join(c for c in (file.filename or "").rsplit(".", 1)[-1:] if c.isalnum()) or "bin"
-    uri, sha = storage.save(f"{base}/media.{suffix}", file.file)
-    pts_uri = storage.save(f"{base}/pts.txt", pts.file)[0] if pts else None
+    try:
+        uri, sha = storage.save(f"{base}/media.{suffix}", file.file, max_bytes=max_bytes)
+        pts_uri = storage.save(f"{base}/pts.txt", pts.file, max_bytes=max_bytes)[0] if pts else None
+    except UploadTooLarge:
+        storage.delete_prefix(base)
+        raise HTTPException(413, f"upload exceeds {max_bytes // (1024 * 1024)} MB") from None
     meta = {
         "segment_index": segment_index,
-        "station_id": station_id or s.station_id,
+        "station_id": s.station_id,  # taken from the session, never from the client
         "camera_settings": camera_settings,
         "filename": file.filename,
     }

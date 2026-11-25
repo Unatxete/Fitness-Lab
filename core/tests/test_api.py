@@ -87,3 +87,75 @@ def test_media_rejects_unknown_session_and_kind(client):
         ).status_code
         == 422
     )
+
+
+def test_api_requires_key(client):
+    from fastapi.testclient import TestClient
+
+    anon = TestClient(client.app)
+    assert anon.get("/api/v1/modules").status_code == 401
+    assert anon.get("/api/v1/modules", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert anon.get("/healthz").status_code == 200
+
+
+def test_app_refuses_to_start_without_key(tmp_path):
+    import pytest
+    from app.config import Settings
+    from app.main import create_app
+
+    with pytest.raises(RuntimeError):
+        create_app(Settings(database_url="sqlite+pysqlite:///:memory:", storage_dir=tmp_path))
+
+
+def test_upload_size_limit_returns_413_and_leaves_no_file(client, tmp_path):
+    aid = _setup(client)
+    s = client.post(
+        "/api/v1/sessions", json={"athlete_id": aid, "station_id": "pi5", "module_id": "jumps"}
+    ).json()
+    client.app.state.settings.max_upload_mb = 1
+    big = io.BytesIO(b"\0" * (2 * 1024 * 1024))
+    r = client.post(
+        "/api/v1/media",
+        data={"session_id": s["id"], "kind": "raw_video"},
+        files={"file": ("big.h264", big)},
+    )
+    assert r.status_code == 413
+    assert not list((tmp_path / "media").rglob("media.*"))
+    assert client.get("/api/v1/media", params={"session_id": s["id"]}).json() == []
+
+
+def test_media_trial_must_belong_to_session(client):
+    from app.models import Trial
+
+    aid = _setup(client)
+
+    def mk():
+        body = {"athlete_id": aid, "station_id": "pi5", "module_id": "jumps"}
+        return client.post("/api/v1/sessions", json=body).json()
+
+    s1, s2 = mk(), mk()
+    with client.app.state.session_factory() as db:
+        t = Trial(session_id=uuid.UUID(s1["id"]), kind="jump", index=0)
+        db.add(t)
+        db.commit()
+        tid = str(t.id)
+    f = {"file": ("a.bin", io.BytesIO(b"x"))}
+    bad = client.post(
+        "/api/v1/media",
+        data={"session_id": s2["id"], "kind": "raw_video", "trial_id": tid},
+        files=f,
+    )
+    assert bad.status_code == 422
+    f = {"file": ("a.bin", io.BytesIO(b"x"))}
+    ok = client.post(
+        "/api/v1/media",
+        data={
+            "session_id": s1["id"],
+            "kind": "raw_video",
+            "trial_id": tid,
+            "station_id": "spoofed",
+        },
+        files=f,
+    )
+    assert ok.status_code == 201
+    assert ok.json()["meta"]["station_id"] == "pi5"  # client-supplied station_id ignored

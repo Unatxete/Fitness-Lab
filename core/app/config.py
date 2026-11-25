@@ -14,6 +14,11 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+pysqlite:///./dev.db"
     redis_url: str = "redis://localhost:6379/0"
+    api_key: str | None = None
+    auth_disabled: bool = False  # explicit opt-out for local dev only
+    max_upload_mb: int = 512
+    mqtt_enabled: bool = False
+    queue_enabled: bool = False
     mqtt_host: str = "localhost"
     mqtt_port: int = 1883
     mqtt_user: str | None = None
