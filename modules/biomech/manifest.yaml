@@ -1,0 +1,17 @@
+id: biomech
+name: Biomecánica carrera y bici
+version: 0.1.0
+requires:
+  sensors: [camera]
+  gpu: true
+edge_profile: biomech_run
+subscribes: [clip.uploaded, fit.imported, session.closed]
+protocols:
+  - {id: run_treadmill, name: Carrera en cinta}
+  - {id: bike_fitting, name: Bike fitting}
+metrics:
+  - {id: cadence, name: Cadencia, unit: spm, better: none, level: trial}
+  - {id: knee_ext_max, name: Extensión máxima de rodilla, unit: deg, better: none, level: trial}
+  - {id: knee_flex_min, name: Flexión mínima de rodilla, unit: deg, better: none, level: trial}
+  - {id: kops, name: Rodilla sobre el pedal (KOPS), unit: mm, better: none, level: trial}
+panels: [skeleton_video, angles, fitting_report]

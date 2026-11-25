@@ -1,0 +1,89 @@
+import io
+import uuid
+
+
+def _setup(client):
+    a = client.post("/api/v1/athletes", json={"alias": "atleta1", "mass_kg": 80}).json()
+    client.put("/api/v1/stations/pi5", json={"id": "pi5", "name": "Pi 5 móvil"})
+    return a["id"]
+
+
+def test_modules_registry_lists_three(client):
+    ids = {m["id"] for m in client.get("/api/v1/modules").json()}
+    assert ids == {"strength_vbt", "jumps", "biomech"}
+
+
+def test_athlete_alias_unique(client):
+    assert client.post("/api/v1/athletes", json={"alias": "x"}).status_code == 201
+    assert client.post("/api/v1/athletes", json={"alias": "x"}).status_code == 409
+
+
+def test_session_validates_module_and_protocol(client):
+    aid = _setup(client)
+    base = {"athlete_id": aid, "station_id": "pi5"}
+    assert client.post("/api/v1/sessions", json={**base, "module_id": "nope"}).status_code == 422
+    bad = {**base, "module_id": "strength_vbt", "protocol_id": "nope"}
+    assert client.post("/api/v1/sessions", json=bad).status_code == 422
+    ok = {**base, "module_id": "strength_vbt", "protocol_id": "training_set"}
+    assert client.post("/api/v1/sessions", json=ok).status_code == 201
+
+
+def test_session_start_stop_publishes_cmd_and_events(client):
+    aid = _setup(client)
+    s = client.post(
+        "/api/v1/sessions",
+        json={"athlete_id": aid, "station_id": "pi5", "module_id": "jumps", "protocol_id": "cmj"},
+    ).json()
+    r = client.post(f"/api/v1/sessions/{s['id']}/start")
+    assert r.status_code == 200 and r.json()["status"] == "running"
+    assert client.post(f"/api/v1/sessions/{s['id']}/start").status_code == 409
+    r = client.post(f"/api/v1/sessions/{s['id']}/stop")
+    assert r.json()["status"] == "closed"
+    assert [c["cmd"] for c in client.pub.sent] == ["start_session", "stop_session"]
+    assert [e.name for e in client.bus.events] == ["session.started", "session.closed"]
+
+
+def test_media_upload_stores_file_and_emits_event(client):
+    aid = _setup(client)
+    s = client.post(
+        "/api/v1/sessions", json={"athlete_id": aid, "station_id": "pi5", "module_id": "jumps"}
+    ).json()
+    r = client.post(
+        "/api/v1/media",
+        data={
+            "session_id": s["id"],
+            "kind": "raw_video",
+            "fps_nominal": "120",
+            "segment_index": "0",
+        },
+        files={
+            "file": ("seg0.h264", io.BytesIO(b"abc" * 100)),
+            "pts": ("pts.txt", io.BytesIO(b"0\n8333333\n")),
+        },
+    )
+    assert r.status_code == 201
+    body = r.json()
+    import hashlib
+
+    assert body["sha256"] == hashlib.sha256(b"abc" * 100).hexdigest()
+    assert body["pts_uri"]
+    assert client.bus.events[-1].name == "clip.uploaded"
+    assert len(client.get("/api/v1/media", params={"session_id": s["id"]}).json()) == 1
+
+
+def test_media_rejects_unknown_session_and_kind(client):
+    f = {"file": ("a.bin", io.BytesIO(b"x"))}
+    assert (
+        client.post(
+            "/api/v1/media", data={"session_id": str(uuid.uuid4()), "kind": "raw_video"}, files=f
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/api/v1/media",
+            data={"session_id": str(uuid.uuid4()), "kind": "zip"},
+            files={"file": ("a.bin", io.BytesIO(b"x"))},
+        ).status_code
+        == 422
+    )

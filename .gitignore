@@ -9,3 +9,4 @@ dist/
 /data/
 *.h264
 *.yuv
+dev.db

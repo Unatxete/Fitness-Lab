@@ -1,0 +1,20 @@
+id: jumps
+name: Saltos y pliometría
+version: 0.1.0
+requires:
+  sensors: [camera]
+  gpu: false
+edge_profile: jumps
+subscribes: [clip.uploaded, trial.closed]
+protocols:
+  - {id: cmj, name: CMJ}
+  - {id: sj, name: Squat jump}
+  - {id: abalakov, name: Abalakov}
+  - {id: dj, name: Drop jump}
+metrics:
+  - {id: height, name: Altura, unit: m, better: higher, level: trial}
+  - {id: flight_time, name: Tiempo de vuelo, unit: s, better: higher, level: trial}
+  - {id: contact_time, name: Tiempo de contacto, unit: s, better: lower, level: trial}
+  - {id: rsi, name: RSI, unit: m/s, better: higher, level: trial}
+  - {id: peak_power_est, name: Potencia pico estimada (Sayers), unit: W, better: higher, level: trial}
+panels: [cmj_trend, rsi, asymmetry]
