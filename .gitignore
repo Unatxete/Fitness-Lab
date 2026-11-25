@@ -11,3 +11,4 @@ dist/
 *.yuv
 dev.db
 infra/mosquitto/passwd
+infra/certs/

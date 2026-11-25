@@ -40,6 +40,7 @@ def test_session_start_stop_publishes_cmd_and_events(client):
     r = client.post(f"/api/v1/sessions/{s['id']}/stop")
     assert r.json()["status"] == "closed"
     assert [c["cmd"] for c in client.pub.sent] == ["start_session", "stop_session"]
+    assert client.pub.sent[0]["args"]["profile"] == "jumps"  # manifest edge_profile
     assert [e.name for e in client.bus.events] == ["session.started", "session.closed"]
 
 

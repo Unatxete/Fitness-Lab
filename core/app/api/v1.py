@@ -151,6 +151,7 @@ def start_session(
     db: Db,
     bus: Annotated[EventBus, Depends(get_bus)],
     pub: Annotated[CommandPublisher, Depends(get_publisher)],
+    registry: Annotated[ModuleRegistry, Depends(get_registry)],
 ):
     s = _session_or_404(db, session_id)
     if s.status != "created":
@@ -161,7 +162,11 @@ def start_session(
         s.station_id,
         "start_session",
         str(s.id),
-        {"module_id": s.module_id, "protocol_id": s.protocol_id},
+        {
+            "module_id": s.module_id,
+            "protocol_id": s.protocol_id,
+            "profile": registry.get(s.module_id).edge_profile,  # type: ignore[union-attr]
+        },
     )
     bus.emit(LabEvent(name="session.started", ts_ns=time.time_ns(), session_id=str(s.id)))
     return s

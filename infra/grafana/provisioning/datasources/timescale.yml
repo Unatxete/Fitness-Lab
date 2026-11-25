@@ -4,6 +4,7 @@ datasources:
     uid: timescale
     type: postgres
     url: db:5432
-    user: ${POSTGRES_USER}
-    secureJsonData: {password: "${POSTGRES_PASSWORD}"}
+    # Read-only role (infra/scripts/create_grafana_role.sh), not the Postgres superuser.
+    user: ${GRAFANA_DB_USER}
+    secureJsonData: {password: "${GRAFANA_DB_PASSWORD}"}
     jsonData: {database: "${POSTGRES_DB}", sslmode: disable, timescaledb: true}
