@@ -14,7 +14,7 @@ dev = ["ruff>=0.6", "pytest>=8", "pre-commit>=3.8"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["dashboard"]
+extend-exclude = ["dashboard", "core/migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
