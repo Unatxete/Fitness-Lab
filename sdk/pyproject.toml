@@ -1,0 +1,13 @@
+[project]
+name = "fitlab-sdk"
+version = "0.1.0"
+description = "Shared library for core, workers and edge agent"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.7", "pyyaml>=6", "numpy>=1.26", "scipy>=1.11"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["fitlab_sdk"]

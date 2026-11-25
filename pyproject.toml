@@ -1,0 +1,23 @@
+[project]
+name = "fitness-lab"
+version = "0.1.0"
+description = "Fitness Lab workspace root"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv.workspace]
+members = ["sdk", "core", "edge"]
+
+[dependency-groups]
+dev = ["ruff>=0.6", "pytest>=8", "pre-commit>=3.8"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["dashboard"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["sdk/tests", "core/tests", "edge/tests"]
