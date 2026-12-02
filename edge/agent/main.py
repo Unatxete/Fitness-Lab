@@ -229,7 +229,7 @@ class PahoLink:  # pragma: no cover - thin wrapper over paho, exercised in the e
 
 def register_station(cfg: AgentConfig, profile: str, client: httpx.Client | None = None) -> bool:
     """PUT /stations/{id}; retried with backoff because the server may start later."""
-    c = client or httpx.Client(timeout=10.0)
+    c = client or httpx.Client(timeout=10.0, verify=cfg.api_verify())
     body = {
         "id": cfg.station_id,
         "name": cfg.station_id,
@@ -272,7 +272,7 @@ def main() -> None:  # pragma: no cover
     )
     cfg = AgentConfig.from_env()
     link = PahoLink(cfg)
-    uploader = Uploader(cfg.api_url, cfg.api_key)
+    uploader = Uploader(cfg.api_url, cfg.api_key, verify=cfg.api_verify())
     first = load_profile(cfg.profiles_dir, cfg.default_profile)
     agent = Agent(
         cfg,

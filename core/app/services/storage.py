@@ -23,6 +23,11 @@ class Storage(Protocol):
 
     def delete_prefix(self, key: str) -> None: ...
 
+    def local_path(self, uri: str) -> Path:
+        """A readable local file for the uri (an S3 backend would download to a cache)."""
+
+    def exists(self, key: str) -> bool: ...
+
 
 class LocalStorage:
     def __init__(self, root: Path) -> None:
@@ -62,3 +67,9 @@ class LocalStorage:
         path = self._resolve(key)
         if path != self.root:
             shutil.rmtree(path, ignore_errors=True)
+
+    def local_path(self, uri: str) -> Path:
+        return self._resolve(uri.removeprefix("file://"))
+
+    def exists(self, key: str) -> bool:
+        return self._resolve(key).exists()

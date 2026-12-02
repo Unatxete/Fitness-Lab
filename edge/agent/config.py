@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import ssl
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,11 +29,18 @@ class AgentConfig:
     mqtt_ca_file: Path | None
     api_url: str
     api_key: str
+    api_ca_file: Path | None = None  # lab CA for HTTPS to the API; None = system CAs
     profiles_dir: Path = DEFAULT_PROFILES
     default_profile: str = "jumps"
     camera_driver: str = "pi"  # "pi" (picamera2) or "sim" (development without hardware)
     status_period_s: float = 5.0
     clock_warn_ms: float = 5.0
+
+    def api_verify(self) -> ssl.SSLContext | bool:
+        """TLS verification for httpx: trust the lab CA when one is configured."""
+        return (
+            ssl.create_default_context(cafile=str(self.api_ca_file)) if self.api_ca_file else True
+        )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> AgentConfig:
@@ -71,6 +79,7 @@ class AgentConfig:
             mqtt_ca_file=ca_file,
             api_url=api_url,
             api_key=need("API_KEY"),
+            api_ca_file=Path(ca) if (ca := e.get("API_CA_FILE", "").strip()) else ca_file,
             profiles_dir=Path(e.get("PROFILES_DIR", str(DEFAULT_PROFILES))),
             default_profile=e.get("DEFAULT_PROFILE", "jumps"),
             camera_driver=driver,

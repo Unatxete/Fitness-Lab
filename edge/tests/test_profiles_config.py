@@ -99,3 +99,22 @@ def test_parse_chrony_offset():
     csv = "A29FC87B,1.2.3.4,3,1596461236.4,-0.000123456,0.0,0.0,0.0,0.0,0.0,0.0,0.0,Normal"
     assert parse_chrony_offset_ms(csv) == pytest.approx(0.123456)
     assert parse_chrony_offset_ms("garbage") is None
+
+
+def test_api_trusts_the_lab_ca_only_when_one_is_configured(tmp_path):
+    import subprocess
+
+    ca = tmp_path / "ca.crt"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+         "-nodes", "-keyout", str(tmp_path / "k"), "-out", str(ca), "-subj", "/CN=t", "-days", "1"],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    c = AgentConfig.from_env({**BASE, "MQTT_CA_FILE": str(ca)})
+    assert c.api_ca_file == ca and c.api_verify() is not True  # defaults to the MQTT CA
+    own = AgentConfig.from_env({**BASE, "MQTT_CA_FILE": str(ca), "API_CA_FILE": str(ca)})
+    assert own.api_ca_file == ca
+    plain = AgentConfig.from_env(
+        {k: v for k, v in BASE.items() if k != "MQTT_CA_FILE"} | {"MQTT_TLS": "false"}
+    )
+    assert plain.api_verify() is True

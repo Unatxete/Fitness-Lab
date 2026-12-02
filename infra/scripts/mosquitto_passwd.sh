@@ -15,7 +15,7 @@ touch "$file"
 # Run as the host user so it can write the bind mount; :z relabels it for SELinux (Fedora).
 export MQTT_USER_TO_SET="$user" MQTT_PW_TO_SET="${!var}"
 docker run -i --rm -u "$(id -u):$(id -g)" -e MQTT_USER_TO_SET -e MQTT_PW_TO_SET \
-  -v "$dir:/d:z" eclipse-mosquitto:2 \
+  -v "$dir:/d:z" eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4 \
   sh -c 'mosquitto_passwd -b /d/passwd "$MQTT_USER_TO_SET" "$MQTT_PW_TO_SET"' </dev/null
 # The broker runs as another uid inside its container and must be able to read the file.
 # It only holds salted PBKDF2-SHA512 hashes, never plaintext.

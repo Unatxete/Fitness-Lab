@@ -8,7 +8,9 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from fitlab_sdk.events import LabEvent
+from fitlab_sdk.timing import analyse_pts
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
@@ -19,6 +21,7 @@ from app.api.deps import get_bus, get_db, get_publisher, get_registry, get_stora
 from app.events.bus import CommandPublisher, EventBus
 from app.models import Athlete, MediaAsset, Session, Station, Trial, timeseries
 from app.modules.registry import ModuleRegistry
+from app.services.playback import PlaybackError, ensure_mp4
 from app.services.storage import Storage, UploadTooLarge
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
@@ -260,3 +263,77 @@ def list_media(db: Db, session_id: uuid.UUID):
         .where(MediaAsset.session_id == session_id)
         .order_by(MediaAsset.created_at)
     ).all()
+
+
+def _asset_or_404(db: DbSession, media_id: uuid.UUID) -> MediaAsset:
+    a = db.get(MediaAsset, media_id)
+    if not a:
+        raise HTTPException(404, "media not found")
+    return a
+
+
+@router.get("/media/{media_id}", response_model=schemas.MediaOut)
+def get_media(media_id: uuid.UUID, db: Db):
+    return _asset_or_404(db, media_id)
+
+
+@router.get("/media/{media_id}/playback")
+def media_playback(media_id: uuid.UUID, db: Db, storage: Annotated[Storage, Depends(get_storage)]):
+    """MP4 of the segment for the browser <video> (supports Range requests)."""
+    asset = _asset_or_404(db, media_id)
+    try:
+        path = ensure_mp4(storage, asset)
+    except PlaybackError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    return FileResponse(path, media_type="video/mp4")
+
+
+def _read_pts_ns(storage: Storage, uri: str) -> list[int]:
+    with storage.open(uri) as f:
+        text = f.read().decode("ascii", errors="ignore")
+    return [round(float(ln) * 1e6) for ln in text.splitlines() if ln[:1].isdigit()]
+
+
+def _pts_report(pts: list[int]) -> dict:
+    if len(pts) < 3:
+        return {"frames": len(pts), "error": "too few frames to analyse"}
+    try:
+        r = analyse_pts(pts)
+    except ValueError as exc:
+        return {"frames": len(pts), "error": str(exc)}
+    return {
+        "frames": r.frames,
+        "real_fps": round(r.real_fps, 2),
+        "missing_frames": r.missing_frames,
+        "dropped_pct": round(r.dropped_pct, 3),
+        "max_gap_ms": round(r.max_gap_ns / 1e6, 2),
+    }
+
+
+@router.get("/media/{media_id}/pts-report")
+def media_pts_report(
+    media_id: uuid.UUID, db: Db, storage: Annotated[Storage, Depends(get_storage)]
+):
+    asset = _asset_or_404(db, media_id)
+    if not asset.pts_uri:
+        raise HTTPException(404, "this media has no pts file")
+    return _pts_report(_read_pts_ns(storage, asset.pts_uri))
+
+
+@router.get("/sessions/{session_id}/pts-report")
+def session_pts_report(
+    session_id: uuid.UUID, db: Db, storage: Annotated[Storage, Depends(get_storage)]
+):
+    """Dropped frames over the whole take: segments are joined by pts, so gaps *between*
+    segments count too (CLAUDE.md §3.2, phase 0 'done when': < 1 % dropped)."""
+    _session_or_404(db, session_id)
+    assets = db.scalars(
+        select(MediaAsset)
+        .where(MediaAsset.session_id == session_id, MediaAsset.kind == "raw_video")
+        .where(MediaAsset.pts_uri.is_not(None))
+    ).all()
+    assets = sorted(assets, key=lambda a: (a.meta or {}).get("segment_index") or 0)
+    pts: list[int] = []
+    for a in assets:
+        pts.extend(_read_pts_ns(storage, a.pts_uri))
+    return {"segments": len(assets), **_pts_report(pts)}

@@ -1,7 +1,7 @@
 # Fitness Lab server stack (CLAUDE.md §5.1). Secrets come from .env (see .env.example).
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4  # mosquitto 2.1.4 (pinned by digest)
     # 1883 (plaintext) stays internal to the compose network; only TLS is published.
     ports: ["8883:8883"]
     volumes:
@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: timescale/timescaledb:latest-pg16
+    image: timescale/timescaledb:2.32.1-pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -28,8 +28,8 @@ services:
       retries: 20
     restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
+  redis:  # service name kept so REDIS_URL stays; the image is Valkey (ADR 0002)
+    image: valkey/valkey:8-alpine
     ports: ["127.0.0.1:6379:6379"]
     volumes: [redis-data:/data]
     restart: unless-stopped
@@ -48,6 +48,9 @@ services:
     ports: ["8000:8000"]
     volumes:
       - ./modules:/modules:ro,z
+      # HTTPS for the Pi stations: same lab certificate as the broker (the SAN has the LAN IP)
+      - ./infra/certs/server.crt:/certs/server.crt:ro,z
+      - ./infra/certs/server.key:/certs/server.key:ro,z
       - media-data:/data/media
     depends_on:
       db: {condition: service_healthy}

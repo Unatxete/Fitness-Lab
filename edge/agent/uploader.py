@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
 import time
 from collections.abc import Callable
 
@@ -28,12 +29,15 @@ class Uploader:
         api_url: str,
         api_key: str,
         client: httpx.Client | None = None,
+        verify: ssl.SSLContext | bool = True,
         retries: int = 4,
         backoff_s: float = 1.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._url = f"{api_url.rstrip('/')}/api/v1/media"
-        self._client = client or httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0))
+        self._client = client or httpx.Client(
+            timeout=httpx.Timeout(60.0, connect=10.0), verify=verify
+        )
         self._headers = {"X-API-Key": api_key}
         self._retries, self._backoff, self._sleep = retries, backoff_s, sleep
 

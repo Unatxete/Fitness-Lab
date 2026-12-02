@@ -10,9 +10,16 @@ mkdir -p "$dir"
 chmod 700 "$dir"   # other local users cannot reach the files by path
 cd "$dir"
 
+# Python >= 3.13 verifies strictly: a CA without basicConstraints/keyUsage is rejected.
+if [ -f ca.crt ] && [ -z "$(openssl x509 -in ca.crt -noout -ext keyUsage 2>/dev/null)" ]; then
+  echo "WARN: old CA without keyUsage; regenerating it (stations must get the new ca.crt)" >&2
+  rm -f ca.key ca.crt
+fi
 if [ ! -f ca.key ]; then
   openssl ecparam -name prime256v1 -genkey -noout -out ca.key
-  openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj "/CN=Fitness Lab CA" -out ca.crt
+  openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj "/CN=Fitness Lab CA" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -out ca.crt
   chmod 600 ca.key
 fi
 
