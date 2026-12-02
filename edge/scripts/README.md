@@ -1,5 +1,7 @@
 # Scripts de verificación en la Pi 5
 
+> La instalación y configuración de la Pi y del servidor está automatizada: ver [`docs/instalacion.md`](../../docs/instalacion.md). `add_station.sh --verify` ejecuta `verify_hardware.sh`.
+
 Ejecutar en la Pi (Raspberry Pi OS Lite 64 bits, SSH, cable de red). Copiar la carpeta con:
 
 ```bash

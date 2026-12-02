@@ -10,3 +10,4 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
+      - run: shellcheck -x -S warning infra/setup_server.sh infra/scripts/*.sh edge/deploy/*.sh edge/scripts/*.sh

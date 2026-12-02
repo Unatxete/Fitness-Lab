@@ -1,7 +1,7 @@
 # FITNESS LAB — Laboratorio deportivo
 
 > Documento maestro del proyecto. Colocadlo en la raíz del repositorio como `CLAUDE.md` para que Claude Code lo lea al empezar cada sesión.
-> Última actualización: 2026-11-25 · Estado: **Fase 0 (sin código todavía)**
+> Última actualización: 2026-11-25 · Estado: **Fase 0 en curso** (núcleo, infraestructura, agente edge y scripts de instalación hechos; falta probar en el hardware real)
 > Restricción principal: **construir solo con el hardware disponible (§3)**. Nada que requiera compras bloquea las fases 0–3.
 > **Todo el vídeo se graba con la cámara IMX708 de la Pi** (una sola cámara; sin móviles ni otras cámaras).
 
@@ -79,7 +79,7 @@ Toda intervención manual (confirmar la escala, corregir una repetición mal det
 
 | Pieza | Estado | Papel en el lab | Ojo con |
 |---|---|---|---|
-| Ordenador potente | Specs pendientes (GPU, SO) | **Servidor**: Docker, base de datos, procesado de vídeo y visión | Con GPU NVIDIA + Linux todo es directo; con Windows, usar WSL2 + Docker Desktop |
+| Ordenador servidor | **RTX 4070 Ti, 32 GB de RAM**, CPU potente; Ubuntu Server LTS (§22.1). VRAM exacta pendiente de `verify_server.sh` | **Servidor**: Docker, base de datos, procesado de vídeo y visión | Con GPU NVIDIA + Linux todo es directo; con Windows, usar WSL2 + Docker Desktop |
 | **Raspberry Pi 5 (4 GB)** | Decidida como estación principal | **Estación edge móvil** con perfiles por módulo | **No tiene codificador H.264 por hardware**: la grabación se codifica por software (§3.2). CPU 2–3 veces más rápida que la Pi 4: el seguimiento en directo del marcador va holgado. Pose pesada a 120 fps sigue yendo al servidor. Tiene **dos conectores de cámara** |
 | Cable de cámara para Pi 5 (22 → 15 pines) | **Comprobar si viene en el kit** | Conectar la IMX708 a la Pi 5 | La Pi 5 usa un conector de cámara más estrecho que la Pi 4: el cable de la Camera Module 3 **no encaja** sin este cable |
 | Refrigeración para Pi 5 (Active Cooler o carcasa con ventilador) | Comprobar si viene en el kit | Evitar que la CPU baje de velocidad por temperatura al codificar vídeo | La carcasa y los disipadores de la Pi 4 no sirven para la Pi 5 (otra disposición de puertos) |
@@ -183,7 +183,7 @@ Notas:
 | API núcleo | FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic | Python en todo el proyecto; tipado; migraciones |
 | Base de datos | PostgreSQL 16+ con TimescaleDB | Datos relacionales y series temporales en la misma base, con joins |
 | Ficheros | Sistema de ficheros local tras una interfaz `Storage`; S3 compatible (SeaweedFS / Garage / MinIO) cuando haga falta | Empezar simple sin cerrar la puerta a S3 |
-| Cola | Redis + Dramatiq (una cola por módulo) | Workers independientes por módulo |
+| Cola | Valkey (compatible con Redis, ver `docs/adr/0002-valkey-instead-of-redis.md`) + Dramatiq (una cola por módulo) | Workers independientes por módulo |
 | Visión | OpenCV, NumPy, SciPy | Seguimiento de marcadores, calibración de cámara, filtros |
 | Pose 2D | `rtmlib` (RTMPose sobre ONNX Runtime GPU), Sports2D | Buena relación precisión/velocidad; ángulos 2D con una cámara |
 | Pose 3D (futuro) | Pose2Sim + OpenSim | Multicámara calibrada |
@@ -199,7 +199,7 @@ Notas:
 |---|---|---|
 | `mosquitto` | 1883 | Usuario/contraseña por estación; LWT para online/offline |
 | `db` (PostgreSQL + TimescaleDB) | 5432 | Volumen persistente |
-| `redis` | 6379 | Cola de trabajos |
+| `redis` | 6379 | Cola de trabajos (imagen Valkey, ADR 0002) |
 | `api` | 8000 | FastAPI; carga el registro de módulos al arrancar |
 | `worker-<modulo>` | — | Un contenedor por módulo; GPU solo donde haga falta |
 | `dashboard` | 5173 (dev) / 80 | React |
@@ -596,16 +596,17 @@ Los paneles de cada módulo se cargan según `panels` del manifest.
 - [ ] Montaje de la Pi 5: cable de cámara de Pi 5, refrigeración y fuente (§3.1).
 - [ ] Verificaciones de hardware (§15) registradas.
 - [ ] Benchmark de grabación en la Pi 5 (`edge/scripts/bench_recording.py`): H.264 software vs MJPEG vs crudo en RAM a 1280×720 @ 120 fps durante 60 s, midiendo fotogramas perdidos, CPU y temperatura → ADR con la opción elegida.
-- [ ] Repo con tooling (`uv`, `ruff`, `pytest`, `pre-commit`, `pnpm`) y CI básica.
-- [ ] `docker-compose.yml` con mosquitto, db (Timescale), redis, api, dashboard, grafana.
-- [ ] Modelo de datos (§8) + migraciones Alembic.
-- [ ] SDK: esquema de manifest, eventos, `ModuleWorker`, `ModuleContext`, utilidades de tiempo.
-- [ ] API: atletas, estaciones, sesiones (start/stop), subida de media, registro de módulos.
-- [ ] Puente MQTT ↔ cola de trabajos.
-- [ ] chrony: servidor como fuente NTP; agente informa del desfase.
-- [ ] Agente edge: registro/heartbeat, comandos, perfiles, driver de cámara (ajustes fijos + pts), driver BME280/BMP280, grabación por segmentos en `/dev/shm` + subida continua con reintentos y presupuesto de RAM, servicio systemd.
-- [ ] Dashboard: atletas, crear sesión, iniciar/parar, reproducir clip con su ambiente.
-- [ ] Grafana: estado de estación y ambiente.
+- [x] Repo con tooling (`uv`, `ruff`, `pytest`, `pre-commit`) y CI básica (incluye `shellcheck`). `pnpm` llega con el dashboard.
+- [x] `docker-compose.yml` con mosquitto, db (Timescale), redis (Valkey, ADR 0002), api (HTTPS), grafana. El servicio `dashboard` queda aplazado.
+- [x] Modelo de datos (§8) + migraciones Alembic.
+- [x] SDK: esquema de manifest, eventos, `ModuleWorker`, `ModuleContext`, utilidades de tiempo.
+- [x] API: atletas, estaciones, sesiones (start/stop), subida de media, registro de módulos.
+- [x] Puente MQTT ↔ cola de trabajos (el consumidor de la cola y el backend de `ModuleContext` están pendientes).
+- [ ] chrony: servidor como fuente NTP; agente informa del desfase. (Configuración hecha por `setup_server.sh`/`setup_pi.sh`; falta verificarlo con la Pi real.)
+- [ ] Agente edge (hecho con cámara simulada; el driver `PiCamera` sigue sin verificar en la Pi): registro/heartbeat, comandos, perfiles, driver de cámara (ajustes fijos + pts), driver BME280/BMP280, grabación por segmentos en `/dev/shm` + subida continua con reintentos y presupuesto de RAM, servicio systemd.
+- [ ] Dashboard: atletas, crear sesión, iniciar/parar, reproducir clip con su ambiente. **Aplazado** hasta tener el resto funcionando; mientras tanto `infra/scripts/lab_check.sh` cubre el criterio de "Hecho cuando".
+- [x] Grafana: estado de estación y ambiente.
+- [ ] Instalación automática: `infra/setup_server.sh` (Ubuntu), `infra/scripts/add_station.sh` + `edge/deploy/setup_pi.sh` (Pi), `infra/scripts/verify_server.sh` y `infra/scripts/lab_check.sh`. Probado en local con estación simulada; falta ejecutarlo en el Ubuntu y la Pi reales (guía: `docs/instalacion.md`).
 
 **Hecho cuando**: desde el dashboard se inicia una sesión, la Pi graba 10 s a 1280×720 @ 120 fps, el clip aparece reproducible en el dashboard con sus pts y la temperatura/humedad de la sesión, y los pts confirman < 1 % de fotogramas perdidos.
 
@@ -710,7 +711,9 @@ lsusb
 | Chipset Wi‑Fi USB / ¿driver? | _pendiente_ | |
 | Identificación de los 3 módulos | _pendiente (fotos)_ | |
 | Confirmación KY-038 | _pendiente_ | |
-| GPU y SO del ordenador servidor | _pendiente_ | |
+| SO y GPU del ordenador servidor | Ubuntu Server LTS, RTX 4070 Ti, 32 GB (§22.1) | 2026-11-30 |
+| VRAM exacta, driver y GPU desde contenedores (`infra/scripts/verify_server.sh`) | _pendiente_ | |
+| `setup_server.sh`, `add_station.sh` y `lab_check.sh` en el hardware real | _pendiente_ | |
 
 ---
 
@@ -778,7 +781,7 @@ lsusb
 ### Preguntas abiertas
 
 - Qué incluye el kit de la Pi 5 (cable de cámara, refrigeración, fuente de 27 W).
-- GPU y sistema operativo del ordenador servidor.
+- ~~GPU y sistema operativo del ordenador servidor~~ → RTX 4070 Ti, 32 GB, Ubuntu Server LTS (§22.1); falta medir la VRAM.
 - Qué son los 3 módulos sin identificar.
 - BME280 o BMP280; variante exacta de la cámara.
 - ¿Uso propio o servicio/producto? Afecta a licencias (evitar AGPL, p. ej. YOLO-pose de Ultralytics, si se comercializa) y al sistema de usuarios.
@@ -817,3 +820,91 @@ lsusb
 - 2026-11-25 — Flujo de uso "grabar y medir solo" (§2.4). VBT: modo sin marcador siguiendo el disco. Bike fitting: lista de marcadores, posición de biela por ajuste de círculo del pedal, tabla de ángulos y medidas, KOPS y cálculo sobre ≥ 10 pedaladas.
 - 2026-11-25 — Cambio a Raspberry Pi 5 (Pi 4 de reserva). Sin H.264 por hardware: benchmark de grabación en fase 0 (H.264 software / MJPEG / crudo en RAM). Cable de cámara, refrigeración y fuente de Pi 5. `gpiozero` con `lgpio`. Verificaciones de §15 adaptadas.
 - 2026-11-25 — Pi 5 de 4 GB: crudo solo para tomas cortas (~10 s), grabación por segmentos de 10 s con subida continua y presupuesto de RAM de 1 GB.
+- 2026-12-02 — Scripts de instalación automática (servidor, Pi, alta de estación, verificación y prueba de punta a punta). La cola pasa a Valkey (ADR 0002), la API sirve HTTPS con el certificado del laboratorio y el agente acepta `API_CA_FILE`. `gen_certs.sh` crea la CA con `keyUsage` (Python ≥ 3.13 lo exige). Dashboard aplazado.
+
+---
+
+# 22. Anotaciones de integración de repositorios y capacidad del servidor (2026-11-30)
+
+> **Instrucciones para Claude Code:** este apartado concreta qué repositorios externos se pueden aprovechar y cómo hacerlo. Es una guía de integración, no una orden para clonar o incorporar todos los proyectos. Mantén la arquitectura modular y las restricciones de las secciones anteriores. No cambies los contratos de §4–§10 sin proponer un ADR y esperar confirmación.
+
+## 22.1 Hardware y reparto de responsabilidades confirmado
+
+- **Edge:** Raspberry Pi 5 de 4 GB con la única cámara de vídeo del proyecto, la IMX708. La Pi se encarga de capturar, aplicar los perfiles de cámara de §3.3, conservar los `pts`/marcas temporales originales, segmentar los clips y transferirlos al servidor.
+- **Procesamiento:** ordenador servidor con **NVIDIA GeForce RTX 4070 Ti**, **32 GB de RAM** y CPU potente. El sistema operativo del servidor puede elegirse libremente; la propuesta inicial es Ubuntu Server LTS sin entorno gráfico y Docker Compose.
+- No asumir la cantidad exacta de VRAM: comprobar el modelo concreto y la memoria disponible en el servidor antes de configurar workers GPU.
+- La Pi no debe ejecutar pose estimation ni procesamiento pesado como requisito. Solo se permite seguimiento ligero en directo cuando aporte valor (por ejemplo, marcador de barra en VBT), sin bloquear la grabación.
+- El servidor realiza el procesamiento definitivo de vídeo, pose, biomecánica y cálculo de métricas. La transferencia de clips se hace por HTTP/API o mecanismo equivalente; MQTT queda para comandos, telemetría y eventos, de acuerdo con §4 y §5.
+- No diseñar captura simultánea desde varias cámaras. Las vistas frontal, trasera o lateral adicionales siguen siendo tomas separadas recolocando la IMX708.
+
+## 22.2 Repositorios recomendados para uso directo o como dependencias principales
+
+Estos proyectos son candidatos para integrar en el stack. Antes de fijar versiones, comprobar actividad de mantenimiento, compatibilidad con Python/OS, licencia y dependencias transitivas.
+
+| Repositorio | Uso previsto | Decisión de integración |
+|---|---|---|
+| https://github.com/raspberrypi/picamera2 | Captura y configuración de la IMX708 en la Raspberry Pi | Usar en `edge/agent/drivers/camera.py`; respetar perfiles y benchmark de §3.2–§3.3. |
+| https://github.com/opencv/opencv | Procesamiento de imagen, calibración, marcadores y vídeo anotado | Usar donde sea necesario en edge y servidor; evitar duplicar utilidades comunes. |
+| https://github.com/Tau-J/rtmlib | Estimación de pose 2D con RTMPose | Evaluar en workers del servidor usando la GPU NVIDIA; medir precisión y rendimiento con vídeos del laboratorio. |
+| https://github.com/davidpagnon/Sports2D | Análisis biomecánico 2D | Evaluar para `biomech`; validar ángulos y resultados con protocolos y datos de referencia propios. |
+| https://github.com/eclipse-mosquitto/mosquitto | Broker MQTT | Usar como servicio de infraestructura según §5.1. |
+| https://github.com/fastapi/full-stack-fastapi-template | Referencia para API y estructura de aplicación | Usar como referencia selectiva, no copiar toda su arquitectura si entra en conflicto con el núcleo modular definido en este documento. |
+
+## 22.3 Repositorios de referencia: adaptar, no incorporar a ciegas
+
+Estos repositorios pueden aportar algoritmos, ejemplos o ideas para los módulos deportivos. Claude Code debe inspeccionar primero el código, licencia, dependencias, entradas/salidas y pruebas. Reutilizar solo componentes aislados que encajen con el SDK de §7.
+
+| Repositorio | Módulo | Uso previsto |
+|---|---|---|
+| https://github.com/cubecnelson/vbt-analysis | `strength_vbt` | Referencia para análisis VBT, trayectoria y cálculo de velocidad. Adaptar al vídeo, timestamps y validaciones de Fitness Lab. |
+| https://github.com/tlancon/barbellcv | `strength_vbt` | Investigar técnicas de detección y seguimiento de barra/marcadores. |
+| https://github.com/jgs/barpath-ai | `strength_vbt` | Referencia adicional para trayectoria de barra y análisis visual. |
+| https://github.com/miladtulabi/athlete-pose-analysis | `jumps` | Investigar detección de fases del salto y análisis de pose. No dar por válidos sus cálculos sin pruebas propias. |
+
+**Regla de integración:** no importar estos proyectos directamente desde el núcleo ni permitir que escriban en tablas del núcleo. Si se reutiliza código, encapsularlo dentro del módulo correspondiente (`modules/strength_vbt/` o `modules/jumps/`) y exponer resultados mediante el contrato de módulo y el SDK (§7).
+
+## 22.4 Repositorios para infraestructura opcional o fases futuras
+
+| Repositorio | Uso previsto | Decisión |
+|---|---|---|
+| https://github.com/perfanalytics/pose2sim | Reconstrucción biomecánica 3D con varias cámaras | Reservar para fase 4. No es requisito ni solución para la configuración actual de una sola IMX708. |
+| https://github.com/timescale/timescaledb | Series temporales y métricas | Mantener como candidato del stack de §5. Revisar edición, funcionalidades y licencia aplicable antes de desplegar. |
+| https://github.com/valkey-io/valkey | Cola/cache compatible con el patrón de Redis | **Adoptado** (ADR 0002) para la cola de trabajos de §5.1. |
+| https://github.com/redis/redis | Cola/cache | No asumir que todas las versiones tienen la misma licencia. Comparar la versión concreta y sus condiciones antes de elegirla; Valkey es la alternativa a evaluar. |
+
+## 22.5 Orden de evaluación e integración
+
+Claude Code debe seguir este orden, sin saltarse las fases de §14:
+
+1. **Fase 0 — captura y transporte:** integrar Picamera2 en la Pi; completar benchmark de §3.2; conservar timestamps reales/PTS; implementar subida por segmentos y eventos MQTT. Verificar que la captura no se bloquea por el seguimiento ni por la transferencia.
+2. **Fase 0 — base del servidor:** preparar el entorno elegido (propuesta: Ubuntu Server LTS), Docker Compose, API, base de datos, broker y almacenamiento de clips. Confirmar acceso a GPU NVIDIA desde contenedores solo cuando se vaya a usar.
+3. **Fase 1 — VBT:** desarrollar primero un pipeline propio y testeable de detección/seguimiento del marcador. Consultar `vbt-analysis`, `barbellcv` y `barpath-ai` como referencias; integrar únicamente piezas justificadas. Comparar la medida provisional de la Pi con el cálculo definitivo del servidor.
+4. **Fase 2 — saltos:** desarrollar y validar el cálculo de tiempo de vuelo, altura y RSI con datos sintéticos y vídeos de prueba. Consultar `athlete-pose-analysis` como referencia, sin depender de él como caja negra.
+5. **Fase 3 — biomecánica 2D:** evaluar rtmlib y Sports2D en el servidor GPU. Validar calibración, plano de movimiento, ángulos y calidad de pose con protocolos reproducibles.
+6. **Fase 4 — 3D:** valorar Pose2Sim y OpenSim solo cuando el proyecto disponga de las vistas/cámaras necesarias y se haya aprobado el cambio de alcance.
+
+## 22.6 Criterios obligatorios antes de incorporar cualquier repositorio
+
+- Leer `README`, licencia (`LICENSE`), dependencias y requisitos de instalación del repositorio original.
+- Comprobar compatibilidad con el hardware real: Raspberry Pi OS en edge y el sistema elegido + NVIDIA GPU en servidor.
+- No asumir que un repositorio es compatible, mantenido o apto para uso comercial por su mera presencia en esta lista.
+- Registrar en la documentación del módulo el repositorio de origen, URL, versión o commit exacto, licencia y modificaciones realizadas.
+- No copiar un repositorio entero si basta con reutilizar una función o implementar una alternativa pequeña.
+- No incorporar dependencias AGPL u otras licencias con obligaciones incompatibles con el uso previsto sin revisión y aprobación explícitas. Revisar también licencias de modelos y pesos descargados, no solo la licencia del código.
+- Mantener pruebas sintéticas con resultados conocidos y tolerancias explícitas para cada algoritmo de medida (§0 y §10).
+- Guardar vídeo original, timestamps, calibración, parámetros y versión del algoritmo para poder reprocesar y comparar resultados.
+- Si un repositorio contradice una decisión contractual de §4–§10, no adaptar el contrato silenciosamente: proponer ADR.
+
+## 22.7 Lista corta de selección
+
+**Candidatos principales:** Picamera2, OpenCV, rtmlib, Sports2D, Mosquitto y FastAPI Full Stack Template (este último como referencia selectiva).
+
+**Referencias de algoritmos:** VBT Analysis, barbellcv, BarPath AI y Athlete Pose Analysis.
+
+**Opcionales/futuro:** TimescaleDB, Valkey, Redis (sujeto a revisión de licencia) y Pose2Sim (fase 4, multicámara).
+
+La lista no implica que todos deban instalarse desde el primer día. Priorizar una base mínima, verificable y mantenible.
+
+## 22.8 Registro de esta anotación
+
+2026-11-30 — Se añade guía de selección e integración de repositorios. Se confirma servidor con RTX 4070 Ti y 32 GB RAM; se reafirma separación edge/servidor: Raspberry Pi 5 + IMX708 para captura y transferencia, servidor para procesamiento pesado. La selección de SO, VRAM exacta, versiones y licencias queda sujeta a comprobación antes del despliegue.

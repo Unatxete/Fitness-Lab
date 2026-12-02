@@ -8,7 +8,7 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 dest=/opt/fitlab
 
 apt-get update -qq
-apt-get install -y --no-install-recommends python3-venv python3-picamera2 i2c-tools chrony
+apt-get install -y --no-install-recommends python3-venv python3-picamera2 python3-lgpio i2c-tools chrony
 
 id fitlab >/dev/null 2>&1 || useradd --system --create-home --home-dir "$dest" --shell /usr/sbin/nologin fitlab
 for g in video render i2c gpio; do getent group "$g" >/dev/null && usermod -aG "$g" fitlab; done
