@@ -167,3 +167,22 @@ def test_media_trial_must_belong_to_session(client):
     )
     assert ok.status_code == 201
     assert ok.json()["meta"]["station_id"] == "pi5"  # client-supplied station_id ignored
+
+
+def test_dashboard_served_at_root_without_shadowing_the_api(tmp_path):
+    from app.config import Settings
+    from app.main import create_app
+    from fastapi.testclient import TestClient
+
+    (tmp_path / "index.html").write_text("<title>Fitness Lab</title>")
+    s = Settings(
+        database_url="sqlite+pysqlite:///:memory:",
+        storage_dir=tmp_path / "m",
+        log_json=False,
+        api_key="k",
+        dashboard_dir=tmp_path,
+    )
+    with TestClient(create_app(s, create_tables=True)) as c:
+        assert "Fitness Lab" in c.get("/").text
+        assert c.get("/healthz").json() == {"status": "ok"}
+        assert c.get("/api/v1/modules").status_code == 401  # API still protected

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 470" font-family="sans-serif" font-size="14">
+  <rect width="660" height="470" fill="#ffffff"/>
+  <text x="330" y="28" text-anchor="middle" font-size="18" font-weight="bold">Cableado BMP280 a Raspberry Pi 5 (I2C)</text>
+  <text x="330" y="50" text-anchor="middle" fill="#555" font-size="13">Vista como en tu foto: Pi girada, cabezal GPIO en el borde derecho, pin 1 ARRIBA</text>
+
+  <!-- sensor -->
+  <rect x="30" y="110" width="140" height="240" rx="8" fill="#5b3f8c"/>
+  <text x="100" y="140" text-anchor="middle" fill="#fff" font-weight="bold">BMP280</text>
+  <g fill="#fff" font-size="14">
+    <text x="45" y="205">VCC</text>
+    <text x="45" y="238">SDA</text>
+    <text x="45" y="271">SCL</text>
+    <text x="45" y="304">GND</text>
+    <text x="45" y="337" fill="#d9c8f5" font-size="12">CSB / SDO: libres</text>
+  </g>
+  <g>
+    <circle cx="170" cy="200" r="5" fill="#d33"/>
+    <circle cx="170" cy="233" r="5" fill="#2b6cd9"/>
+    <circle cx="170" cy="266" r="5" fill="#e0b000"/>
+    <circle cx="170" cy="299" r="5" fill="#222"/>
+  </g>
+  <text x="30" y="372" fill="#555" font-size="12">El orden de los pines puede cambiar según la placa:</text>
+  <text x="30" y="388" fill="#555" font-size="12">guíate por lo que lleva impreso, no por la posición.</text>
+
+  <!-- Pi header -->
+  <rect x="390" y="70" width="110" height="260" rx="6" fill="#e9f4e9" stroke="#2f7d32" stroke-width="2"/>
+  <text x="445" y="62" text-anchor="middle" fill="#2f7d32" font-weight="bold">Cabezal GPIO (arriba = pin 1)</text>
+  <g stroke="#333" stroke-width="1">
+    <rect x="410" y="90"  width="20" height="20" fill="#d33"/>  <rect x="460" y="90"  width="20" height="20" fill="#f4b400"/>
+    <rect x="410" y="140" width="20" height="20" fill="#2b6cd9"/><rect x="460" y="140" width="20" height="20" fill="#f4b400"/>
+    <rect x="410" y="190" width="20" height="20" fill="#e0b000"/><rect x="460" y="190" width="20" height="20" fill="#bbb"/>
+    <rect x="410" y="240" width="20" height="20" fill="#ddd"/>   <rect x="460" y="240" width="20" height="20" fill="#ddd"/>
+    <rect x="410" y="290" width="20" height="20" fill="#222"/>   <rect x="460" y="290" width="20" height="20" fill="#ddd"/>
+  </g>
+  <g font-size="12" fill="#222" text-anchor="middle">
+    <text x="420" y="104" fill="#fff">1</text><text x="470" y="104">2</text>
+    <text x="420" y="154" fill="#fff">3</text><text x="470" y="154">4</text>
+    <text x="420" y="204">5</text><text x="470" y="204">6</text>
+    <text x="420" y="254">7</text><text x="470" y="254">8</text>
+    <text x="420" y="304" fill="#fff">9</text><text x="470" y="304">10</text>
+  </g>
+  <g font-size="12" fill="#333">
+    <text x="510" y="105" fill="#a06000" font-weight="bold">5 V - NO</text>
+    <text x="510" y="155" fill="#a06000" font-weight="bold">5 V - NO</text>
+    <text x="510" y="205">GND</text><text x="510" y="255">GPIO14</text><text x="510" y="305">GPIO15</text>
+  </g>
+
+  <!-- wires -->
+  <g fill="none" stroke-width="4" stroke-linecap="round">
+    <path d="M175 200 C 290 200, 310 100, 410 100" stroke="#d33"/>
+    <path d="M175 233 C 290 233, 310 150, 410 150" stroke="#2b6cd9"/>
+    <path d="M175 266 C 290 266, 310 200, 410 200" stroke="#e0b000"/>
+    <path d="M175 299 C 290 299, 310 300, 410 300" stroke="#222"/>
+  </g>
+  <g font-size="13" font-weight="bold">
+    <rect x="212" y="176" width="156" height="18" rx="3" fill="#fff"/><text x="217" y="190" fill="#d33">VCC al pin 1 (3,3 V)</text>
+    <rect x="212" y="238" width="96" height="18" rx="3" fill="#fff"/><text x="217" y="252" fill="#2b6cd9">SDA al pin 3</text>
+    <rect x="212" y="274" width="96" height="18" rx="3" fill="#fff"/><text x="217" y="288" fill="#a07800">SCL al pin 5</text>
+    <rect x="212" y="307" width="96" height="18" rx="3" fill="#fff"/><text x="217" y="321" fill="#222">GND al pin 9</text>
+  </g>
+
+  <text x="330" y="425" text-anchor="middle" fill="#a00" font-weight="bold">Con la Pi APAGADA. VCC solo al pin 1 (3,3 V): el pin 2 de al lado es 5 V.</text>
+  <text x="330" y="446" text-anchor="middle" fill="#555" font-size="12">Pines 1, 3, 5 y 9 = columna interior (la más cercana al centro de la placa). Cables dupont hembra-hembra.</text>
+</svg>

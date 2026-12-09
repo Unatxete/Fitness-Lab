@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("./data/media")
     modules_dir: Path = REPO_ROOT / "modules"
     log_json: bool = True
+    dashboard_dir: Path = REPO_ROOT / "dashboard"  # static web UI, served at / when present
 
 
 def get_settings() -> Settings:

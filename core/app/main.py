@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api import ws
 from app.api.auth import TicketStore
@@ -79,6 +80,10 @@ def create_app(
     @app.get("/healthz")
     def healthz():
         return {"status": "ok"}
+
+    # Last, so /api, /ws and /healthz win; html=True serves index.html at /.
+    if (settings.dashboard_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=settings.dashboard_dir, html=True), name="dashboard")
 
     return app
 
