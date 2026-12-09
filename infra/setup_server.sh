@@ -3,6 +3,8 @@
 #   sudo ./infra/setup_server.sh [--lan-ip IP] [--no-gpu]
 # Safe to re-run after `git pull`. If an NVIDIA driver has to be installed it stops and asks
 # for a reboot; run it again afterwards.
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 # shellcheck source=infra/scripts/lib.sh
 . "$(dirname "$0")/scripts/lib.sh"

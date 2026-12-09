@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Server checks (copy the output into CLAUDE.md §15). Exit code = number of failed checks.
 #   ./infra/scripts/verify_server.sh [lan-ip]
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -uo pipefail
 # shellcheck source=infra/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"

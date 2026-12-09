@@ -3,6 +3,8 @@
 # station and verifies the clip, the dropped-frame report and the playback. Exit code = failures.
 #   ./infra/scripts/lab_check.sh <station_id> [--sim]     (DURATION=10 seconds by default)
 # --sim: the station uses the simulated camera, so its fake video cannot be played back.
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -uo pipefail
 # shellcheck source=infra/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"

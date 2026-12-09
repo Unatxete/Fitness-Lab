@@ -3,6 +3,8 @@
 # infra/scripts/add_station.sh from the server; it can also be run by hand:
 #   sudo ./edge/deploy/setup_pi.sh <server-ip> <bundle-dir> [--verify]
 # <bundle-dir> holds agent.env and ca.crt (created by add_station.sh). It is deleted at the end.
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 server="${1:?usage: $0 <server-ip> <bundle-dir> [--verify]}"

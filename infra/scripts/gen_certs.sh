@@ -3,6 +3,8 @@
 #   ./infra/scripts/gen_certs.sh <server-hostname-or-ip> [more names/IPs ...]
 # Always includes localhost and 127.0.0.1. Copy infra/certs/ca.crt to each Raspberry Pi
 # (never ca.key). Re-running keeps the existing CA so already-deployed Pis keep working.
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 [ "$#" -ge 1 ] || { echo "usage: $0 <hostname-or-ip> [...]" >&2; exit 1; }
 dir="$(cd "$(dirname "$0")/.." && pwd)/certs"

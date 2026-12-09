@@ -4,6 +4,8 @@
 # Needs SSH access to the Pi (key), docker access here, and the stack running.
 # --sim  uses the simulated camera (test the whole circuit without a camera)
 # --verify also runs the hardware checks on the Pi and stores the log there
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 # shellcheck source=infra/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"

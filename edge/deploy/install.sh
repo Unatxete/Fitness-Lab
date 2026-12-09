@@ -2,6 +2,8 @@
 # Install the Fitness Lab edge agent on a Raspberry Pi 5 (Raspberry Pi OS Lite 64-bit).
 #   sudo ./edge/deploy/install.sh        (run from a checkout of the repository)
 # Idempotent: safe to re-run after `git pull` to update the code.
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 repo="$(cd "$(dirname "$0")/../.." && pwd)"

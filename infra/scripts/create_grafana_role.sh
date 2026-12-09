@@ -3,6 +3,8 @@
 #   set -a; . ./.env; set +a; ./infra/scripts/create_grafana_role.sh
 # Needs POSTGRES_USER, POSTGRES_DB and GRAFANA_DB_PASSWORD in the environment. The password
 # goes to psql on stdin, so it never appears in a process list.
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 : "${POSTGRES_USER:?}" "${POSTGRES_DB:?}" "${GRAFANA_DB_PASSWORD:?}"
 [[ "$GRAFANA_DB_PASSWORD" =~ ^[A-Za-z0-9._-]{12,}$ ]] || {

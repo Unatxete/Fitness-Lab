@@ -2,6 +2,8 @@
 # Create/update infra/mosquitto/passwd. Passwords come from the environment, never from argv.
 #   MQTT_CORE_PASSWORD=... ./infra/scripts/mosquitto_passwd.sh core
 #   MQTT_PASSWORD=...      ./infra/scripts/mosquitto_passwd.sh pi5     (station id as username)
+# Launched with sh (dash)? Re-run under bash, which these scripts need.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 user="${1:?usage: $0 <username>   (password in MQTT_PASSWORD, or MQTT_CORE_PASSWORD for core)}"
 var=MQTT_PASSWORD
