@@ -1,7 +1,7 @@
 # FITNESS LAB — Laboratorio deportivo
 
 > Documento maestro del proyecto. Colocadlo en la raíz del repositorio como `CLAUDE.md` para que Claude Code lo lea al empezar cada sesión.
-> Última actualización: 2026-11-25 · Estado: **Fase 0 en curso** (núcleo, infraestructura, agente edge y scripts de instalación hechos; falta probar en el hardware real)
+> Última actualización: 2026-12-09 · Estado: **Fase 0 en curso** (núcleo, infraestructura, agente edge y scripts de instalación hechos; servidor verificado en el hardware real; falta la Pi)
 > Restricción principal: **construir solo con el hardware disponible (§3)**. Nada que requiera compras bloquea las fases 0–3.
 > **Todo el vídeo se graba con la cámara IMX708 de la Pi** (una sola cámara; sin móviles ni otras cámaras).
 
@@ -79,7 +79,7 @@ Toda intervención manual (confirmar la escala, corregir una repetición mal det
 
 | Pieza | Estado | Papel en el lab | Ojo con |
 |---|---|---|---|
-| Ordenador servidor | **RTX 4070 Ti, 32 GB de RAM**, CPU potente; Ubuntu Server LTS (§22.1). VRAM exacta pendiente de `verify_server.sh` | **Servidor**: Docker, base de datos, procesado de vídeo y visión | Con GPU NVIDIA + Linux todo es directo; con Windows, usar WSL2 + Docker Desktop |
+| Ordenador servidor | **RTX 4060 Ti (8 GB de VRAM), 32 GB de RAM**, CPU potente; Ubuntu 24.04 con escritorio GNOME (§22.1). Driver NVIDIA 580 y GPU visible desde contenedores (verificado el 2026-12-09) | **Servidor**: Docker, base de datos, procesado de vídeo y visión | Con GPU NVIDIA + Linux todo es directo; con Windows, usar WSL2 + Docker Desktop |
 | **Raspberry Pi 5 (4 GB)** | Decidida como estación principal | **Estación edge móvil** con perfiles por módulo | **No tiene codificador H.264 por hardware**: la grabación se codifica por software (§3.2). CPU 2–3 veces más rápida que la Pi 4: el seguimiento en directo del marcador va holgado. Pose pesada a 120 fps sigue yendo al servidor. Tiene **dos conectores de cámara** |
 | Cable de cámara para Pi 5 (22 → 15 pines) | **Comprobar si viene en el kit** | Conectar la IMX708 a la Pi 5 | La Pi 5 usa un conector de cámara más estrecho que la Pi 4: el cable de la Camera Module 3 **no encaja** sin este cable |
 | Refrigeración para Pi 5 (Active Cooler o carcasa con ventilador) | Comprobar si viene en el kit | Evitar que la CPU baje de velocidad por temperatura al codificar vídeo | La carcasa y los disipadores de la Pi 4 no sirven para la Pi 5 (otra disposición de puertos) |
@@ -603,10 +603,10 @@ Los paneles de cada módulo se cargan según `panels` del manifest.
 - [x] API: atletas, estaciones, sesiones (start/stop), subida de media, registro de módulos.
 - [x] Puente MQTT ↔ cola de trabajos (el consumidor de la cola y el backend de `ModuleContext` están pendientes).
 - [ ] chrony: servidor como fuente NTP; agente informa del desfase. (Configuración hecha por `setup_server.sh`/`setup_pi.sh`; falta verificarlo con la Pi real.)
-- [ ] Agente edge (hecho con cámara simulada; el driver `PiCamera` sigue sin verificar en la Pi): registro/heartbeat, comandos, perfiles, driver de cámara (ajustes fijos + pts), driver BME280/BMP280, grabación por segmentos en `/dev/shm` + subida continua con reintentos y presupuesto de RAM, servicio systemd.
+- [ ] Agente edge (hecho con cámara simulada; el driver `PiCamera` usa libav y corta por fotograma clave, probado solo con un picamera2 falso: sigue sin verificar en la Pi): registro/heartbeat, comandos, perfiles, driver de cámara (ajustes fijos + pts), driver BME280/BMP280, grabación por segmentos en `/dev/shm` + subida continua con reintentos y presupuesto de RAM, servicio systemd.
 - [ ] Dashboard: atletas, crear sesión, iniciar/parar, reproducir clip con su ambiente. **Aplazado** hasta tener el resto funcionando; mientras tanto `infra/scripts/lab_check.sh` cubre el criterio de "Hecho cuando".
 - [x] Grafana: estado de estación y ambiente.
-- [ ] Instalación automática: `infra/setup_server.sh` (Ubuntu), `infra/scripts/add_station.sh` + `edge/deploy/setup_pi.sh` (Pi), `infra/scripts/verify_server.sh` y `infra/scripts/lab_check.sh`. Probado en local con estación simulada; falta ejecutarlo en el Ubuntu y la Pi reales (guía: `docs/instalacion.md`).
+- [ ] Instalación automática: `infra/setup_server.sh` (Ubuntu), `infra/scripts/add_station.sh` + `edge/deploy/setup_pi.sh` (Pi), `infra/scripts/verify_server.sh` y `infra/scripts/lab_check.sh`. `setup_server.sh` y `verify_server.sh` verificados en el servidor real el 2026-12-09; `add_station.sh` y `lab_check.sh` probados solo con estación simulada: falta la Pi real (guía: `docs/instalacion.md`).
 
 **Hecho cuando**: desde el dashboard se inicia una sesión, la Pi graba 10 s a 1280×720 @ 120 fps, el clip aparece reproducible en el dashboard con sus pts y la temperatura/humedad de la sesión, y los pts confirman < 1 % de fotogramas perdidos.
 
@@ -674,7 +674,7 @@ rpicam-vid --codec yuv420 --framerate 120 --width 1280 --height 720 \
   --denoise cdn_off --save-pts ts_raw.txt -n -t 5000 -o /dev/shm/prueba.yuv
 
 # 3. ¿Aguanta la compresión por software? (H.264 por libav en la Pi 5; vigilad la CPU con htop)
-rpicam-vid --framerate 120 --width 1280 --height 720 \
+rpicam-vid --codec libav --libav-format h264 --framerate 120 --width 1280 --height 720 \
   --denoise cdn_off --save-pts ts_h264.txt -n -t 5000 -o /dev/shm/prueba.h264
 
 # Contar fps reales y huecos en cada fichero de pts
@@ -711,9 +711,10 @@ lsusb
 | Chipset Wi‑Fi USB / ¿driver? | _pendiente_ | |
 | Identificación de los 3 módulos | _pendiente (fotos)_ | |
 | Confirmación KY-038 | _pendiente_ | |
-| SO y GPU del ordenador servidor | Ubuntu Server LTS, RTX 4070 Ti, 32 GB (§22.1) | 2026-11-30 |
-| VRAM exacta, driver y GPU desde contenedores (`infra/scripts/verify_server.sh`) | _pendiente_ | |
-| `setup_server.sh`, `add_station.sh` y `lab_check.sh` en el hardware real | _pendiente_ | |
+| SO y GPU del ordenador servidor | Ubuntu 24.04 con GNOME, **RTX 4060 Ti 8 GB**, 32 GB de RAM, 16 CPU (corrige el "4070 Ti" anotado el 2026-11-30) | 2026-12-09 |
+| VRAM exacta, driver y GPU desde contenedores (`infra/scripts/verify_server.sh`) | 8188 MiB, driver 580.196.07, GPU visible desde contenedores | 2026-12-09 |
+| `setup_server.sh` y `verify_server.sh` en el servidor real | Todo en verde (API HTTPS, MQTT TLS, chrony, servicios, GPU) | 2026-12-09 |
+| `add_station.sh` y `lab_check.sh` con la Pi real | _pendiente_ | |
 
 ---
 
@@ -781,7 +782,7 @@ lsusb
 ### Preguntas abiertas
 
 - Qué incluye el kit de la Pi 5 (cable de cámara, refrigeración, fuente de 27 W).
-- ~~GPU y sistema operativo del ordenador servidor~~ → RTX 4070 Ti, 32 GB, Ubuntu Server LTS (§22.1); falta medir la VRAM.
+- ~~GPU y sistema operativo del ordenador servidor~~ → RTX 4060 Ti de 8 GB, 32 GB de RAM, Ubuntu 24.04 con GNOME (§22.1); medido el 2026-12-09.
 - Qué son los 3 módulos sin identificar.
 - BME280 o BMP280; variante exacta de la cámara.
 - ¿Uso propio o servicio/producto? Afecta a licencias (evitar AGPL, p. ej. YOLO-pose de Ultralytics, si se comercializa) y al sistema de usuarios.
@@ -821,6 +822,7 @@ lsusb
 - 2026-11-25 — Cambio a Raspberry Pi 5 (Pi 4 de reserva). Sin H.264 por hardware: benchmark de grabación en fase 0 (H.264 software / MJPEG / crudo en RAM). Cable de cámara, refrigeración y fuente de Pi 5. `gpiozero` con `lgpio`. Verificaciones de §15 adaptadas.
 - 2026-11-25 — Pi 5 de 4 GB: crudo solo para tomas cortas (~10 s), grabación por segmentos de 10 s con subida continua y presupuesto de RAM de 1 GB.
 - 2026-12-02 — Scripts de instalación automática (servidor, Pi, alta de estación, verificación y prueba de punta a punta). La cola pasa a Valkey (ADR 0002), la API sirve HTTPS con el certificado del laboratorio y el agente acepta `API_CA_FILE`. `gen_certs.sh` crea la CA con `keyUsage` (Python ≥ 3.13 lo exige). Dashboard aplazado.
+- 2026-12-09 — `setup_server.sh` verificado en el servidor real (Ubuntu 24.04 con GNOME, **RTX 4060 Ti de 8 GB**, driver 580, GPU visible desde contenedores); se corrige el "4070 Ti" de §22. `setup_server.sh` ahora reinicia mosquitto y la API al reemitir el certificado, compara la IP del certificado de forma exacta, acepta `LAN_IP` y comprueba que `nvidia-smi` responde. Driver de cámara: `LibavH264Encoder` (la Pi 5 no tiene H.264 por hardware), modo de sensor fijado por perfil (`sensor_size`), segmentos cortados en fotograma clave con pts de los fotogramas escritos, errores de cámara a `on_error`. `add_station.sh` comprueba SSH, reinicia la Pi una vez si falta I2C; `lab_check.sh --no-env`. Todo lo de la Pi sigue sin probarse en hardware real.
 
 ---
 
@@ -831,8 +833,8 @@ lsusb
 ## 22.1 Hardware y reparto de responsabilidades confirmado
 
 - **Edge:** Raspberry Pi 5 de 4 GB con la única cámara de vídeo del proyecto, la IMX708. La Pi se encarga de capturar, aplicar los perfiles de cámara de §3.3, conservar los `pts`/marcas temporales originales, segmentar los clips y transferirlos al servidor.
-- **Procesamiento:** ordenador servidor con **NVIDIA GeForce RTX 4070 Ti**, **32 GB de RAM** y CPU potente. El sistema operativo del servidor puede elegirse libremente; la propuesta inicial es Ubuntu Server LTS sin entorno gráfico y Docker Compose.
-- No asumir la cantidad exacta de VRAM: comprobar el modelo concreto y la memoria disponible en el servidor antes de configurar workers GPU.
+- **Procesamiento:** ordenador servidor con **NVIDIA GeForce RTX 4060 Ti (8 GB de VRAM)**, **32 GB de RAM** y CPU potente. Sistema operativo real: Ubuntu 24.04 con escritorio GNOME (la propuesta inicial era Ubuntu Server LTS sin entorno gráfico) y Docker Compose.
+- VRAM medida: **8 GB** (`nvidia-smi`, 2026-12-09; el escritorio usa unos 0,4 GB). Hay que dimensionar los workers GPU de la fase 3 con ese límite (RTMPose y vídeo anotado no deben cargarse a la vez sin comprobarlo).
 - La Pi no debe ejecutar pose estimation ni procesamiento pesado como requisito. Solo se permite seguimiento ligero en directo cuando aporte valor (por ejemplo, marcador de barra en VBT), sin bloquear la grabación.
 - El servidor realiza el procesamiento definitivo de vídeo, pose, biomecánica y cálculo de métricas. La transferencia de clips se hace por HTTP/API o mecanismo equivalente; MQTT queda para comandos, telemetría y eventos, de acuerdo con §4 y §5.
 - No diseñar captura simultánea desde varias cámaras. Las vistas frontal, trasera o lateral adicionales siguen siendo tomas separadas recolocando la IMX708.
@@ -907,4 +909,4 @@ La lista no implica que todos deban instalarse desde el primer día. Priorizar u
 
 ## 22.8 Registro de esta anotación
 
-2026-11-30 — Se añade guía de selección e integración de repositorios. Se confirma servidor con RTX 4070 Ti y 32 GB RAM; se reafirma separación edge/servidor: Raspberry Pi 5 + IMX708 para captura y transferencia, servidor para procesamiento pesado. La selección de SO, VRAM exacta, versiones y licencias queda sujeta a comprobación antes del despliegue.
+2026-11-30 — Se añade guía de selección e integración de repositorios. Se confirma servidor con RTX 4070 Ti y 32 GB RAM; se reafirma separación edge/servidor: Raspberry Pi 5 + IMX708 para captura y transferencia, servidor para procesamiento pesado. La selección de SO, VRAM exacta, versiones y licencias queda sujeta a comprobación antes del despliegue. **Corrección (2026-12-09):** la GPU real es una RTX 4060 Ti de 8 GB y el servidor tiene Ubuntu 24.04 con escritorio GNOME.
