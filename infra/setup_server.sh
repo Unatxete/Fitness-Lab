@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Install and start the whole Fitness Lab server on Ubuntu Server (idempotent).
+# Install and start the whole Fitness Lab server on Ubuntu 24.04 (Server or Desktop; idempotent).
 #   sudo ./infra/setup_server.sh [--lan-ip IP] [--no-gpu]
+# --lan-ip (or the LAN_IP variable) is needed when the machine has several network cards.
+# If the IP changes, run it again: the certificate is reissued and the services restarted.
 # Safe to re-run after `git pull`. If an NVIDIA driver has to be installed it stops and asks
 # for a reboot; run it again afterwards.
 # Launched with sh (dash)? Re-run under bash, which these scripts need.
@@ -24,7 +26,7 @@ done
 owner="${SUDO_USER:-root}"
 lan="${lan:-$(lan_ip)}"
 [ -n "$lan" ] || die "could not detect the LAN IP; pass --lan-ip"
-subnet=$(lan_subnet) || subnet=""
+subnet=$(lan_subnet "$lan") || subnet=""
 [ -n "$subnet" ] || die "could not detect the LAN subnet"
 info "server $(hostname) at $lan, lab network $subnet"
 export DEBIAN_FRONTEND=noninteractive
@@ -94,9 +96,14 @@ chmod 600 .env
 load_env
 
 info "TLS certificates"
-if [ ! -f infra/certs/server.crt ] \
-  || ! openssl x509 -in infra/certs/server.crt -noout -ext subjectAltName | grep -q "$lan"; then
+reissued=0
+if [ ! -f infra/certs/server.crt ]; then
   ./infra/scripts/gen_certs.sh "$(hostname)" "$lan"
+# Exact match (dots escaped, delimited): 10.10.10.8 must not count as 10.10.10.82.
+elif ! openssl x509 -in infra/certs/server.crt -noout -ext subjectAltName \
+    | grep -qE "(IP Address|DNS):${lan//./\\.}(,| |$)"; then
+  ./infra/scripts/gen_certs.sh "$(hostname)" "$lan"
+  reissued=1
 fi
 
 info "MQTT user for the core"
@@ -105,6 +112,11 @@ info "MQTT user for the core"
 
 info "starting the stack"
 docker compose up -d --build --wait
+# Compose does not notice a new certificate file (same mount): restart so it is loaded.
+if [ "$reissued" = 1 ]; then
+  docker compose restart mosquitto api
+  docker compose up -d --wait
+fi
 ./infra/scripts/create_grafana_role.sh
 
 # Hand the generated files to the human user so they can run the other scripts without sudo.
