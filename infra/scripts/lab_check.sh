@@ -74,9 +74,9 @@ for _ in $(seq 45); do
 done
 frames=$(jq -r '.frames // 0' <<<"$rep")
 if [ "$frames" -gt 0 ] && awk -v d="$(jq -r '.dropped_pct // 100' <<<"$rep")" 'BEGIN {exit !(d < 1)}'; then
-  ok "pts: $frames frames ($(printf '%.0f' "$secs") s of ${dur} s), $(jq -r .real_fps <<<"$rep") fps, $(jq -r .dropped_pct <<<"$rep") % dropped (< 1 %)"
+  ok "pts: $frames frames ($(awk -v s="$secs" 'BEGIN {printf "%.0f", s}') s of ${dur} s), $(jq -r .real_fps <<<"$rep") fps, $(jq -r .dropped_pct <<<"$rep") % dropped (< 1 %)"
 else bad "pts report: $(jq -c . <<<"$rep")"; fi
-awk -v s="$secs" -v w="$want" 'BEGIN {exit !(s < w)}' && bad "only $(printf '%.0f' "$secs") s of video arrived for a ${dur} s recording (uploads too slow or segments lost)"
+awk -v s="$secs" -v w="$want" 'BEGIN {exit !(s < w)}' && bad "only $(awk -v s="$secs" 'BEGIN {printf "%.0f", s}') s of video arrived for a ${dur} s recording (uploads too slow or segments lost)"
 if [ "$sim" -eq 1 ]; then warn "playback skipped (simulated camera)"
 else
   mid=$(jq -r '.[0].id' <<<"$media")
