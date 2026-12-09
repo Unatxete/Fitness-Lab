@@ -50,10 +50,13 @@ systemctl enable --now docker
 if [ "$gpu" -eq 1 ]; then
   info "NVIDIA GPU"
   if lspci | grep -qi nvidia; then
-    if ! command -v nvidia-smi >/dev/null; then
+    # The binary can exist without a working driver (that is what happened on the real server):
+    # test that nvidia-smi answers, not just that it is installed.
+    if ! nvidia-smi >/dev/null 2>&1; then
       apt-get install -y -qq ubuntu-drivers-common
       ubuntu-drivers install
       echo "NVIDIA driver installed. REBOOT, then run this script again." >&2
+      echo "(Secure Boot on? accept the 'Enroll MOK' prompt at boot, or the driver will not load.)" >&2
       exit 0
     fi
     if ! dpkg -s nvidia-container-toolkit >/dev/null 2>&1; then
