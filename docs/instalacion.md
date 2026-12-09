@@ -59,6 +59,27 @@ Es el criterio de "Hecho cuando" de la fase 0 mientras no haya dashboard.
 Docker publica los puertos 8883 y 8000 saltándose `ufw`: lo que los protege es el TLS y la autenticación, no el
 cortafuegos. No los expongas a internet.
 
+## Si la cámara no se detecta
+`rpicam-hello --list-cameras` debe listar `imx708`. Si dice "No cameras available":
+1. Las cámaras CSI de la Pi 5 solo se detectan **al arrancar**: conecta o recoloca el cable con la Pi apagada (cable de
+   Pi 5, 22→15 pines, bien encajado) y reinicia.
+2. Si sigue sin aparecer, fuerza el controlador del sensor (en esta Pi, con la cámara en el conector **CAM1**, el
+   autodetectado no la veía y esto lo arregló; usa `cam0` si está en el otro conector):
+   ```bash
+   sudo cp /boot/firmware/config.txt /boot/firmware/config.txt.fitlab-bak
+   sudo sed -i 's/^camera_auto_detect=1/camera_auto_detect=0/' /boot/firmware/config.txt
+   echo 'dtoverlay=imx708,cam1' | sudo tee -a /boot/firmware/config.txt   # al final, bajo [all]
+   sudo reboot
+   ```
+   Si el overlay no ayuda, en `dmesg | grep imx708` aparece `failed to read chip id`: el problema es el cable o el contacto.
+   Con la versión gran angular el overlay es `imx708_wide`.
+
+## Subida de vídeo por Wi-Fi
+El agente graba a unos 12 Mbit/s y sube cada segmento mientras sigue grabando. Por el Wi-Fi del hotspot la subida va algo
+más lenta que la grabación (en una toma de 60 s, dos segmentos llegaron 15-20 s después de parar): no se pierde nada,
+pero se forma cola en la RAM de la Pi (máximo 1 GB). `lab_check.sh` espera a que llegue todo el vídeo antes de juzgarlo.
+Para tomas largas usa **cable de red**.
+
 ## Si cambia la IP del servidor
 La IP va dentro del certificado y en la configuración de cada Pi. Reserva la IP en el router para que no cambie. Si
 cambia de todos modos (otra red, otro router):

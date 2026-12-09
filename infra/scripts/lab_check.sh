@@ -63,11 +63,20 @@ for _ in $(seq 30); do
   sleep 1
 done
 [ "$n" -ge 1 ] && ok "$n segment(s) uploaded" || { bad "no segment arrived within 30 s"; exit "$fails"; }
-rep=$(api "$base/sessions/$sid/pts-report") || rep="{}"
+# Uploads can lag behind the recording (Wi-Fi, long takes): wait until the video received covers
+# it, otherwise the report would judge only the first segments. The camera needs ~5 s to open.
+want=$((dur - 5))
+for _ in $(seq 45); do
+  rep=$(api "$base/sessions/$sid/pts-report") || rep="{}"
+  secs=$(jq -r 'if (.real_fps // 0) > 0 then (.frames / .real_fps) else 0 end' <<<"$rep")
+  awk -v s="$secs" -v w="$want" 'BEGIN {exit !(s >= w)}' && break
+  sleep 2
+done
 frames=$(jq -r '.frames // 0' <<<"$rep")
 if [ "$frames" -gt 0 ] && awk -v d="$(jq -r '.dropped_pct // 100' <<<"$rep")" 'BEGIN {exit !(d < 1)}'; then
-  ok "pts: $frames frames, $(jq -r .real_fps <<<"$rep") fps, $(jq -r .dropped_pct <<<"$rep") % dropped (< 1 %)"
+  ok "pts: $frames frames ($(printf '%.0f' "$secs") s of ${dur} s), $(jq -r .real_fps <<<"$rep") fps, $(jq -r .dropped_pct <<<"$rep") % dropped (< 1 %)"
 else bad "pts report: $(jq -c . <<<"$rep")"; fi
+awk -v s="$secs" -v w="$want" 'BEGIN {exit !(s < w)}' && bad "only $(printf '%.0f' "$secs") s of video arrived for a ${dur} s recording (uploads too slow or segments lost)"
 if [ "$sim" -eq 1 ]; then warn "playback skipped (simulated camera)"
 else
   mid=$(jq -r '.[0].id' <<<"$media")

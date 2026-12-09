@@ -703,11 +703,11 @@ lsusb
 |---|---|---|
 | RAM de la Pi 5 | 4 GB | 2026-11-25 |
 | Contenido del kit de la Pi 5 (cable de cámara, refrigeración, fuente) | _pendiente_ | |
-| Variante de cámara | _pendiente_ | |
+| Variante de cámara | `imx708` (normal, no wide ni NoIR). Modos: 1536x864 @ 120,13 fps, 2304x1296 @ 56,03 fps, 4608x2592 @ 14,35 fps (coinciden con §3.2) | 2026-12-09 |
 | 120 fps sin comprimir sin pérdida de fotogramas (pts) | _pendiente_ | |
-| 120 fps con H.264 por software sin pérdida de fotogramas (pts) | _pendiente_ | |
-| Temperatura / `get_throttled` tras grabar | _pendiente_ | |
-| BME280 o BMP280 | _pendiente_ | |
+| 120 fps con H.264 por software sin pérdida de fotogramas (pts) | Con el agente (`LibavH264Encoder`, 1280x720, segmentos de 10 s subidos por Wi-Fi mientras graba): **60 s, 7182 fotogramas, 120,12 fps reales, 0 perdidos, hueco máximo 8,34 ms**. Cumple el criterio de §3.2 para la opción A. Falta el benchmark A/B/C completo (ADR 0001) | 2026-12-09 |
+| Temperatura / `get_throttled` tras grabar | 65,9 °C y `0x0` tras 60 s grabando (carga media ~1,35); falta una toma larga (varios minutos) | 2026-12-09 |
+| BME280 o BMP280 | **No detectado**: `i2cdetect -y 1` vacío y el agente avisa `[Errno 121] Remote I/O error` (I2C activo, `/dev/i2c-1` existe). Falta montarlo o revisar el cableado | 2026-12-09 |
 | Chipset Wi‑Fi USB / ¿driver? | _pendiente_ | |
 | Identificación de los 3 módulos | _pendiente (fotos)_ | |
 | Confirmación KY-038 | _pendiente_ | |
@@ -716,7 +716,7 @@ lsusb
 | `setup_server.sh` y `verify_server.sh` en el servidor real | Todo en verde (API HTTPS, MQTT TLS, chrony, servicios, GPU) | 2026-12-09 |
 | `add_station.sh` y `lab_check.sh` con la Pi real | _pendiente_ | |
 | Pi 5 real: SO, `edge/deploy/install.sh` y API de picamera2 | Pi 5 de 4 GB con Raspberry Pi OS 64 bits (Debian 13 trixie), por Wi-Fi. `install.sh` termina bien (picamera2 0.3.39, python3-av 14.2, servicio habilitado). Firmas de `LibavH264Encoder`/`Output` comprobadas; el codificador da el tiempo relativo al primer fotograma | 2026-12-09 |
-| Cámara en la Pi 5 real (`rpicam-hello --list-cameras`) | **No detectada**: "No cameras available", sin mensajes `imx708`/`rp1-cfe` en `dmesg`, `camera_auto_detect=1` activo. Revisar el cable de 22→15 pines y el conector | 2026-12-09 |
+| Cámara en la Pi 5 real (`rpicam-hello --list-cameras`) | En el conector **CAM1** el autodetectado no la veía (`camera_auto_detect=1`); funciona forzando `camera_auto_detect=0` + `dtoverlay=imx708,cam1` en `/boot/firmware/config.txt` (copia en `config.txt.fitlab-bak`). Las cámaras CSI solo se detectan al arrancar: tras tocar el cable hay que reiniciar | 2026-12-09 |
 
 ---
 
