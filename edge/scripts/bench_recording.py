@@ -87,7 +87,7 @@ def analyse(ts_ns: list[int], seconds: float) -> dict:
 
 def run_option(opt: str, seconds: int) -> dict:
     from picamera2 import Picamera2
-    from picamera2.encoders import H264Encoder, MJPEGEncoder
+    from picamera2.encoders import LibavH264Encoder, MJPEGEncoder
     from picamera2.outputs import FileOutput
 
     if opt == "C" and seconds > RAW_MAX_S:
@@ -125,7 +125,7 @@ def run_option(opt: str, seconds: int) -> dict:
     encoder = None
     enc_out = None
     if opt == "A":
-        encoder = H264Encoder(bitrate=12_000_000, repeat=True)
+        encoder = LibavH264Encoder(bitrate=12_000_000, repeat=True)
         out = out.with_suffix(".h264")
         enc_out = FileOutput(str(out))
     elif opt == "B":

@@ -25,6 +25,9 @@ class CameraCfg(_Strict):
     width: int = Field(gt=0)
     height: int = Field(gt=0)
     fps: float = Field(gt=0, le=120)  # 120 fps is the IMX708 maximum
+    # Sensor mode to request (None = let picamera2 choose, which may pick a slower mode and
+    # silently cap the frame rate). 1536x864 is the 120 fps mode, 2304x1296 the ~56 fps one.
+    sensor_size: tuple[int, int] | None = None
     encoder: Literal["libav_h264", "mjpeg", "raw_y"] = "libav_h264"
     encoder_preset: str = "ultrafast"
     denoise: Literal["cdn_off", "cdn_fast", "cdn_hq"] = "cdn_off"

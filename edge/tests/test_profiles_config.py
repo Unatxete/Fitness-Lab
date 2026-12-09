@@ -118,3 +118,23 @@ def test_api_trusts_the_lab_ca_only_when_one_is_configured(tmp_path):
         {k: v for k, v in BASE.items() if k != "MQTT_CA_FILE"} | {"MQTT_TLS": "false"}
     )
     assert plain.api_verify() is True
+
+
+def test_sensor_mode_is_pinned_for_every_profile():
+    for name in EXPECTED:
+        c = load_profile(DEFAULT_PROFILES, name).camera
+        want = (2304, 1296) if name == "biomech_bike" else (1536, 864)  # §3.2 sensor modes
+        assert c.sensor_size == want, name
+        assert c.sensor_size[0] >= c.width and c.sensor_size[1] >= c.height
+
+
+def test_sensor_size_is_optional_and_validated(tmp_path):
+    base = (
+        "profile: p\ncamera: {width: 1280, height: 720, fps: 120, lens_position: 0.4,"
+        " shutter_us: 1500, analogue_gain: 4%s}\n"
+    )
+    (tmp_path / "p.yaml").write_text(base % "")
+    assert load_profile(tmp_path, "p").camera.sensor_size is None
+    (tmp_path / "p.yaml").write_text(base % ", sensor_size: [1536]")
+    with pytest.raises(ValidationError):
+        load_profile(tmp_path, "p")

@@ -1,8 +1,8 @@
 """Camera drivers (CLAUDE.md §11).
 
 `SimulatedCamera` lets the whole pipeline run on a development machine.
-`PiCamera` drives the IMX708 through picamera2 and is UNVERIFIED until the
-hardware checks of section 15 are recorded: do not assume it works on a Pi yet.
+`PiCamera` drives the IMX708 through picamera2. It is tested only against a fake picamera2:
+do not assume it works on a Pi until the hardware checks of section 15 are recorded.
 
 Both emit one `Segment` every `segment_s` seconds. The pts file uses the same
 "timecode format v2" as `rpicam-vid --save-pts` (milliseconds, one frame per line).
@@ -10,6 +10,7 @@ Both emit one `Segment` every `segment_s` seconds. The pts file uses the same
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import random
 import threading
@@ -138,8 +139,78 @@ class SimulatedCamera:
                 return
 
 
-class PiCamera:  # pragma: no cover - needs a Raspberry Pi; UNVERIFIED (see module docstring)
-    """picamera2 driver: fixed controls, segmented recording, pts from SensorTimestamp."""
+class SegmentWriter:
+    """Splits an encoded stream into segment files, cutting only on keyframes.
+
+    Every segment starts with a keyframe (so it decodes on its own) and its pts list holds
+    exactly the frames written to it, in order: video and pts agree by construction.
+    The cut is decided on the frames' own timestamps (never on 1/fps or wall-clock time).
+    Plain Python, so it is tested without picamera2.
+    """
+
+    def __init__(
+        self,
+        out_dir: Path,
+        ext: str,
+        segment_s: float,
+        fps: float,
+        settings: Callable[[], dict[str, Any]],
+        on_segment: OnSegment,
+    ) -> None:
+        self._dir, self._ext, self._fps = out_dir, ext, fps
+        self._segment_ns = int(segment_s * 1e9)
+        self._settings_fn, self._on_segment = settings, on_segment
+        self._idx = 0
+        self._file: Any = None
+        self._video: Path | None = None
+        self._pts: list[int] = []
+        self._t0 = 0
+        self._settings: dict[str, Any] = {}
+
+    def write(self, data: bytes, keyframe: bool, ts_ns: int) -> None:
+        if self._file is not None and keyframe and ts_ns - self._t0 >= self._segment_ns:
+            self._finish()
+        if self._file is None:
+            if not keyframe:
+                return  # a segment cannot start mid-GOP: it would not decode
+            self._open(ts_ns)
+        self._file.write(data)
+        self._pts.append(ts_ns)
+
+    def close(self) -> None:
+        """Flush the last (possibly short) segment. Safe to call more than once."""
+        if self._file is not None:
+            self._finish()
+
+    def _open(self, ts_ns: int) -> None:
+        self._dir.mkdir(parents=True, exist_ok=True)
+        self._video = self._dir / f"seg_{self._idx:05d}.{self._ext}"
+        self._file = self._video.open("wb")
+        self._t0 = ts_ns
+        self._settings = self._settings_fn()  # fresh clock offset for every clip (§11)
+
+    def _finish(self) -> None:
+        self._file.close()
+        video, pts = self._video, self._pts
+        self._file, self._video, self._pts = None, None, []
+        assert video is not None
+        if pts:
+            ptsf = video.with_suffix(".pts")
+            write_pts_file(ptsf, pts)
+            self._on_segment(Segment(self._idx, video, ptsf, self._fps, len(pts), self._settings))
+        else:
+            video.unlink(missing_ok=True)
+        self._idx += 1
+
+
+class PiCamera:
+    """picamera2 driver: fixed controls, segmented recording, pts from SensorTimestamp.
+
+    Written from the picamera2 documentation and tested only against a fake picamera2
+    (edge/tests/test_picamera_driver.py). Real-hardware behaviour is still to be recorded in
+    CLAUDE.md section 15 and ADR 0001; the encoder preset of the profile is not applied
+    (picamera2's libav encoder does not expose it).
+    """
 
     def __init__(self) -> None:
         self._stop = threading.Event()
@@ -165,14 +236,55 @@ class PiCamera:  # pragma: no cover - needs a Raspberry Pi; UNVERIFIED (see modu
     def _run(self, profile: Profile, out_dir: Path, on_segment: OnSegment, on_error: OnError):
         try:
             from picamera2 import Picamera2
-            from picamera2.encoders import H264Encoder, MJPEGEncoder
-            from picamera2.outputs import FileOutput
+            from picamera2.encoders import LibavH264Encoder, MJPEGEncoder
+            from picamera2.outputs import Output
         except ImportError as exc:
             on_error(f"picamera2 not available: {exc}")
             return
         c = profile.camera
-        cam = Picamera2()
+        ext = "h264" if c.encoder == "libav_h264" else "mjpeg"
+        writer = SegmentWriter(
+            out_dir,
+            ext,
+            profile.capture.segment_s,
+            c.fps,
+            lambda: camera_settings(profile),
+            on_segment,
+        )
+        first_sensor_ns: list[int] = []  # first SensorTimestamp, anchors the encoder timestamps
+        offset_ns: list[int] = []
+        failed = threading.Event()
+
+        class _SegmentOutput(Output):
+            """Receives encoded frames from the encoder thread and feeds the SegmentWriter."""
+
+            def outputframe(self, frame, keyframe=True, timestamp=None, packet=None, audio=False):
+                if not self.recording or failed.is_set():
+                    return
+                try:
+                    if timestamp is None:
+                        ts_ns = time.monotonic_ns()
+                    else:
+                        # shortcut: assumes the first encoded frame is the first captured one;
+                        # the encoder's timestamp may be relative, so anchor it to SensorTimestamp.
+                        if not offset_ns:
+                            offset_ns.append(
+                                first_sensor_ns[0] - timestamp * 1000 if first_sensor_ns else 0
+                            )
+                        ts_ns = timestamp * 1000 + offset_ns[0]
+                    writer.write(bytes(frame), bool(keyframe), ts_ns)
+                except Exception as exc:  # disk/RAM full, bad frame... never kill the encoder
+                    failed.set()
+                    log.exception("segment write failed")
+                    on_error(f"segment write failed: {exc}")
+
+            def stop(self):
+                super().stop()
+                writer.close()
+
+        cam = None
         try:
+            cam = Picamera2()
             controls = {
                 "AfMode": 0,  # manual focus
                 "LensPosition": c.lens_position,
@@ -189,57 +301,46 @@ class PiCamera:  # pragma: no cover - needs a Raspberry Pi; UNVERIFIED (see modu
                 "controls": controls,
                 "buffer_count": 12,
             }
+            if c.sensor_size:  # pin the sensor mode so 120 fps is not silently capped
+                kw["sensor"] = {"output_size": tuple(c.sensor_size), "bit_depth": 10}
             if c.lores:
                 kw["lores"] = {"size": (c.lores.width, c.lores.height), "format": "YUV420"}
             cam.configure(cam.create_video_configuration(**kw))
 
-            lock = threading.Lock()
-            frames: list[int] = []
-
             def on_request(request) -> None:
-                ts = request.get_metadata()["SensorTimestamp"]
-                with lock:
-                    frames.append(ts)
+                if not first_sensor_ns:
+                    first_sensor_ns.append(request.get_metadata()["SensorTimestamp"])
 
             cam.post_callback = on_request
             if c.encoder == "libav_h264":
-                encoder: Any = H264Encoder(bitrate=12_000_000, repeat=True, iperiod=int(c.fps))
+                # no hardware H.264 on the Pi 5: libav (software). One keyframe per second so
+                # segments can be cut often; headers repeated so each segment decodes alone.
+                opts: dict[str, Any] = {
+                    "bitrate": 12_000_000,
+                    "repeat": True,
+                    "iperiod": int(c.fps),
+                }
+                try:
+                    encoder: Any = LibavH264Encoder(framerate=c.fps, **opts)
+                except TypeError:  # older picamera2 without the framerate argument
+                    encoder = LibavH264Encoder(**opts)
             else:
                 encoder = MJPEGEncoder(bitrate=40_000_000)
-            out = FileOutput()
-            encoder.output = out
+            encoder.output = _SegmentOutput()
             cam.start_encoder(encoder)
             cam.start()
-            idx, deadline = 0, time.monotonic() + profile.capture.segment_s
-            ext = "h264" if c.encoder == "libav_h264" else "mjpeg"
-            video = out_dir / f"seg_{idx:05d}.{ext}"
-            out.fileoutput = str(video)
-            out.start()
-            settings = camera_settings(profile)
-            while True:
-                stopped = self._stop.wait(max(0.0, deadline - time.monotonic()))
-                out.stop()
-                with lock:
-                    pts, frames[:] = list(frames), []
-                ptsf = out_dir / f"seg_{idx:05d}.pts"
-                if pts:
-                    write_pts_file(ptsf, pts)
-                    on_segment(Segment(idx, video, ptsf, c.fps, len(pts), settings))
-                if stopped:
-                    break
-                idx += 1
-                deadline += profile.capture.segment_s
-                video = out_dir / f"seg_{idx:05d}.{ext}"
-                out.fileoutput = str(video)
-                out.start()
-                settings = camera_settings(profile)
+            self._stop.wait()
             cam.stop_encoder()
             cam.stop()
         except Exception as exc:
             log.exception("camera failure")
             on_error(f"camera failure: {exc}")
         finally:
-            cam.close()
+            with contextlib.suppress(Exception):
+                writer.close()
+            if cam is not None:
+                with contextlib.suppress(Exception):
+                    cam.close()
 
 
 def make_camera(kind: str) -> CameraDriver:

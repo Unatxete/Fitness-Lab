@@ -4,6 +4,7 @@ camera:
   width: 2304
   height: 1296
   fps: 56
+  sensor_size: [2304, 1296]       # IMX708 sensor mode for this resolution/fps (§3.2)
   encoder: libav_h264       # final choice pending ADR 0001 (bench_recording.py)
   encoder_preset: ultrafast
   denoise: cdn_off
