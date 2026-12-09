@@ -206,10 +206,11 @@ class SegmentWriter:
 class PiCamera:
     """picamera2 driver: fixed controls, segmented recording, pts from SensorTimestamp.
 
-    Written from the picamera2 documentation and tested only against a fake picamera2
-    (edge/tests/test_picamera_driver.py). Real-hardware behaviour is still to be recorded in
-    CLAUDE.md section 15 and ADR 0001; the encoder preset of the profile is not applied
-    (picamera2's libav encoder does not expose it).
+    The picamera2 calls were checked against the real picamera2 0.3.39 on a Pi 5 (encoder and
+    Output signatures; the encoder reports timestamps relative to its first frame, hence the
+    anchor to SensorTimestamp below). Capturing is tested only against a fake picamera2
+    (edge/tests/test_picamera_driver.py): recording with a real camera is still to be recorded
+    in CLAUDE.md section 15 and ADR 0001.
     """
 
     def __init__(self) -> None:
@@ -321,9 +322,12 @@ class PiCamera:
                     "iperiod": int(c.fps),
                 }
                 try:
-                    encoder: Any = LibavH264Encoder(framerate=c.fps, **opts)
+                    encoder: Any = LibavH264Encoder(framerate=int(round(c.fps)), **opts)
                 except TypeError:  # older picamera2 without the framerate argument
                     encoder = LibavH264Encoder(**opts)
+                encoder.preset = (
+                    c.encoder_preset
+                )  # x264 preset from the profile (default ultrafast)
             else:
                 encoder = MJPEGEncoder(bitrate=40_000_000)
             encoder.output = _SegmentOutput()

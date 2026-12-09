@@ -194,6 +194,7 @@ def test_records_segments_with_pts_that_match_the_frames(
         "iperiod": 120,
         "framerate": 120,
     }
+    assert cam.encoder.preset == "ultrafast"  # from the profile
 
 
 def test_older_libav_without_framerate_argument_still_works(monkeypatch, profile, tmp_path):

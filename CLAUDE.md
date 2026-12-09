@@ -715,6 +715,8 @@ lsusb
 | VRAM exacta, driver y GPU desde contenedores (`infra/scripts/verify_server.sh`) | 8188 MiB, driver 580.196.07, GPU visible desde contenedores | 2026-12-09 |
 | `setup_server.sh` y `verify_server.sh` en el servidor real | Todo en verde (API HTTPS, MQTT TLS, chrony, servicios, GPU) | 2026-12-09 |
 | `add_station.sh` y `lab_check.sh` con la Pi real | _pendiente_ | |
+| Pi 5 real: SO, `edge/deploy/install.sh` y API de picamera2 | Pi 5 de 4 GB con Raspberry Pi OS 64 bits (Debian 13 trixie), por Wi-Fi. `install.sh` termina bien (picamera2 0.3.39, python3-av 14.2, servicio habilitado). Firmas de `LibavH264Encoder`/`Output` comprobadas; el codificador da el tiempo relativo al primer fotograma | 2026-12-09 |
+| Cámara en la Pi 5 real (`rpicam-hello --list-cameras`) | **No detectada**: "No cameras available", sin mensajes `imx708`/`rp1-cfe` en `dmesg`, `camera_auto_detect=1` activo. Revisar el cable de 22→15 pines y el conector | 2026-12-09 |
 
 ---
 
@@ -822,7 +824,7 @@ lsusb
 - 2026-11-25 — Cambio a Raspberry Pi 5 (Pi 4 de reserva). Sin H.264 por hardware: benchmark de grabación en fase 0 (H.264 software / MJPEG / crudo en RAM). Cable de cámara, refrigeración y fuente de Pi 5. `gpiozero` con `lgpio`. Verificaciones de §15 adaptadas.
 - 2026-11-25 — Pi 5 de 4 GB: crudo solo para tomas cortas (~10 s), grabación por segmentos de 10 s con subida continua y presupuesto de RAM de 1 GB.
 - 2026-12-02 — Scripts de instalación automática (servidor, Pi, alta de estación, verificación y prueba de punta a punta). La cola pasa a Valkey (ADR 0002), la API sirve HTTPS con el certificado del laboratorio y el agente acepta `API_CA_FILE`. `gen_certs.sh` crea la CA con `keyUsage` (Python ≥ 3.13 lo exige). Dashboard aplazado.
-- 2026-12-09 — `setup_server.sh` verificado en el servidor real (Ubuntu 24.04 con GNOME, **RTX 4060 Ti de 8 GB**, driver 580, GPU visible desde contenedores); se corrige el "4070 Ti" de §22. `setup_server.sh` ahora reinicia mosquitto y la API al reemitir el certificado, compara la IP del certificado de forma exacta, acepta `LAN_IP` y comprueba que `nvidia-smi` responde. Driver de cámara: `LibavH264Encoder` (la Pi 5 no tiene H.264 por hardware), modo de sensor fijado por perfil (`sensor_size`), segmentos cortados en fotograma clave con pts de los fotogramas escritos, errores de cámara a `on_error`. `add_station.sh` comprueba SSH, reinicia la Pi una vez si falta I2C; `lab_check.sh --no-env`. Todo lo de la Pi sigue sin probarse en hardware real.
+- 2026-12-09 — `setup_server.sh` verificado en el servidor real (Ubuntu 24.04 con GNOME, **RTX 4060 Ti de 8 GB**, driver 580, GPU visible desde contenedores); se corrige el "4070 Ti" de §22. `setup_server.sh` ahora reinicia mosquitto y la API al reemitir el certificado, compara la IP del certificado de forma exacta, acepta `LAN_IP` y comprueba que `nvidia-smi` responde. Driver de cámara: `LibavH264Encoder` (la Pi 5 no tiene H.264 por hardware), modo de sensor fijado por perfil (`sensor_size`), segmentos cortados en fotograma clave con pts de los fotogramas escritos, errores de cámara a `on_error`. `add_station.sh` comprueba SSH, reinicia la Pi una vez si falta I2C; `lab_check.sh --no-env`. `install.sh` probado en la Pi 5 real y las firmas de picamera2 comprobadas; la cámara no se detecta (falta revisar el cableado), así que la grabación, `add_station.sh` y `lab_check.sh` siguen sin probarse con hardware.
 
 ---
 
