@@ -1,16 +1,26 @@
 #!/usr/bin/env bash
 # End-to-end check of the lab (CLAUDE.md §14 phase 0 "done when"): records a short session on a
 # station and verifies the clip, the dropped-frame report and the playback. Exit code = failures.
-#   ./infra/scripts/lab_check.sh <station_id> [--sim]     (DURATION=10 seconds by default)
+#   ./infra/scripts/lab_check.sh <station_id> [--sim] [--no-env]   (DURATION=10 seconds by default)
 # --sim: the station uses the simulated camera, so its fake video cannot be played back.
+# --no-env: the environment sensor (BME280) is not mounted yet; do not fail for it.
+# LAB_HOST (or LAN_IP) overrides the server address when this machine has several cards.
 # Launched with sh (dash)? Re-run under bash, which these scripts need.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -uo pipefail
 # shellcheck source=infra/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 
-station="${1:?usage: $0 <station_id> [--sim]}"
-sim=0 && [ "${2:-}" = --sim ] && sim=1
+station="${1:?usage: $0 <station_id> [--sim] [--no-env]}"
+shift
+sim=0 noenv=0
+for a in "$@"; do
+  case "$a" in
+    --sim) sim=1 ;;
+    --no-env) noenv=1 ;;
+    *) echo "unknown option $a" >&2; exit 2 ;;
+  esac
+done
 dur="${DURATION:-10}"
 fails=0
 ok() { printf '  PASS  %s\n' "$*"; }
@@ -43,6 +53,7 @@ closed=$(post "$base/sessions/$sid/stop") || { bad "stop failed"; exit 1; }
 [ "$(jq -r .status <<<"$closed")" = closed ] && ok "session closed" || bad "session status $(jq -r .status <<<"$closed")"
 if [ "$(jq '.env_summary | length' <<<"$closed")" -gt 0 ]; then ok "environment data: $(jq -c .env_summary <<<"$closed")"
 elif [ "$sim" -eq 1 ]; then warn "no environment data (simulated station)"
+elif [ "$noenv" -eq 1 ]; then warn "no environment data (skipped with --no-env)"
 else bad "no environment data: check the BME280 wiring and that I2C is enabled on the Pi"; fi
 
 echo "== Clip"

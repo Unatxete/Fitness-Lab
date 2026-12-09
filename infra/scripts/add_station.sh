@@ -4,6 +4,8 @@
 # Needs SSH access to the Pi (key), docker access here, and the stack running.
 # --sim  uses the simulated camera (test the whole circuit without a camera)
 # --verify also runs the hardware checks on the Pi and stores the log there
+# Enabling I2C needs a reboot: if /dev/i2c-1 is missing afterwards the Pi is rebooted once.
+# Several network cards here? Export LAN_IP=<the lab address> first.
 # Launched with sh (dash)? Re-run under bash, which these scripts need.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
@@ -32,7 +34,18 @@ ssh_cmd() { ssh "${SSH_OPTS[@]}" "$target" "$@"; }
 work=$(mktemp -d /tmp/fitlab.XXXXXX)
 trap 'ssh -O exit -o ControlPath="$work/ctl" "$target" 2>/dev/null; rm -rf "$work"' EXIT
 chmod 700 "$work"
-SSH_OPTS=(-o ControlMaster=auto -o ControlPath="$work/ctl" -o ControlPersist=120)
+SSH_OPTS=(-o ControlMaster=auto -o ControlPath="$work/ctl" -o ControlPersist=120
+  -o StrictHostKeyChecking=accept-new)
+
+info "checking SSH access to $target"
+if ! err=$(ssh_cmd true 2>&1); then
+  echo "$err" >&2
+  case "$err" in
+    *"HOST IDENTIFICATION HAS CHANGED"*) echo "hint: Pi re-flashed? run: ssh-keygen -R ${target#*@}" >&2 ;;
+    *"Permission denied"*) echo "hint: copy your key first: ssh-copy-id $target" >&2 ;;
+  esac
+  die "cannot reach $target over SSH"
+fi
 
 info "MQTT credentials for $station"
 pw=$(openssl rand -hex 24)   # a new password on every run keeps the bundle and the broker in sync
@@ -62,10 +75,30 @@ tar -C "$REPO" --exclude=__pycache__ --exclude=.venv -czf - sdk edge infra/chron
 tar -C "$work" -czf - agent.env ca.crt | ssh_cmd 'tar -xzf - -C "$HOME/fitlab-bundle"'
 
 info "installing on the Pi (it may ask for the sudo password)"
-ssh -t "${SSH_OPTS[@]}" "$target" "sudo bash \"\$HOME/fitlab-src/edge/deploy/setup_pi.sh\" $lan \"\$HOME/fitlab-bundle\" $verify"
+ssh -t "${SSH_OPTS[@]}" "$target" "sudo bash \"\$HOME/fitlab-src/edge/deploy/setup_pi.sh\" $lan \"\$HOME/fitlab-bundle\""
+
+# /dev/i2c-1 only appears after a reboot once I2C has been enabled (environment sensor).
+if [ "$cam" = pi ] && ! ssh_cmd 'test -e /dev/i2c-1'; then
+  info "rebooting the Pi once to enable I2C"
+  ssh -t "${SSH_OPTS[@]}" "$target" 'sudo systemctl reboot' || true   # the connection drops
+  ssh -O exit -o ControlPath="$work/ctl" "$target" 2>/dev/null || true
+  host="${target#*@}"
+  sleep 15
+  for _ in $(seq 60); do
+    timeout 2 bash -c "</dev/tcp/$host/22" 2>/dev/null && break
+    sleep 3
+  done
+  sleep 5   # sshd answers a little before logins work
+  ssh_cmd true || die "the Pi did not come back over SSH after the reboot"
+fi
+
+if [ -n "$verify" ]; then
+  info "hardware checks on the Pi (log in /var/log/fitlab)"
+  ssh -t "${SSH_OPTS[@]}" "$target" 'sudo bash "$HOME/fitlab-src/edge/deploy/verify.sh"'
+fi
 
 info "waiting for $station to report in"
-for _ in $(seq 30); do
+for _ in $(seq 60); do
   row=$(api "https://$lan:8000/api/v1/stations" | jq -c --arg s "$station" '.[] | select(.id==$s)') || row=""
   seen=$(jq -r '.last_seen // empty' <<<"$row" 2>/dev/null || true)
   if [ -n "$seen" ]; then
@@ -80,4 +113,4 @@ for _ in $(seq 30); do
   fi
   sleep 1
 done
-die "$station did not report in within 30 s (on the Pi: journalctl -u fitlab-agent -n 50)"
+die "$station did not report in within 60 s (on the Pi: journalctl -u fitlab-agent -n 50)"

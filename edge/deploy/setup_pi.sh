@@ -58,7 +58,4 @@ if ! systemctl is-active --quiet fitlab-agent || [ "$(systemctl show -p NRestart
 fi
 echo "agent running"
 
-if [ "$verify" = --verify ]; then
-  install -d /var/log/fitlab
-  bash "$repo/edge/scripts/verify_hardware.sh" 2>&1 | tee "/var/log/fitlab/verify_$(date +%F).log"
-fi
+if [ "$verify" = --verify ]; then bash "$here/verify.sh"; fi

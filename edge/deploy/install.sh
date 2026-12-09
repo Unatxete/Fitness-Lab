@@ -10,7 +10,7 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 dest=/opt/fitlab
 
 apt-get update -qq
-apt-get install -y --no-install-recommends python3-venv python3-picamera2 python3-lgpio i2c-tools chrony
+apt-get install -y --no-install-recommends python3-venv python3-picamera2 python3-av python3-lgpio i2c-tools chrony
 
 id fitlab >/dev/null 2>&1 || useradd --system --create-home --home-dir "$dest" --shell /usr/sbin/nologin fitlab
 for g in video render i2c gpio; do getent group "$g" >/dev/null && usermod -aG "$g" fitlab; done
@@ -19,6 +19,9 @@ for g in video render i2c gpio; do getent group "$g" >/dev/null && usermod -aG "
 [ -d "$dest/venv" ] || python3 -m venv --system-site-packages "$dest/venv"
 "$dest/venv/bin/pip" install --quiet --upgrade pip
 "$dest/venv/bin/pip" install --quiet "$repo/sdk" "$repo/edge[pi]"
+# After a git pull the version number is the same and pip would keep the old code: reinstall
+# the two local packages (without their dependencies, already installed above).
+"$dest/venv/bin/pip" install --quiet --force-reinstall --no-deps "$repo/sdk" "$repo/edge"
 chown -R fitlab:fitlab "$dest"
 
 install -d -m 750 -o root -g fitlab /etc/fitlab

@@ -31,7 +31,7 @@ rpicam-vid --codec yuv420 --framerate 120 --width 1280 --height 720 \
 pts_report /dev/shm/ts_raw.txt
 
 section "3. 120 fps software H.264 (5 s) — watch CPU with htop in another terminal"
-rpicam-vid --framerate 120 --width 1280 --height 720 \
+rpicam-vid --codec libav --libav-format h264 --framerate 120 --width 1280 --height 720 \
   --denoise cdn_off --save-pts /dev/shm/ts_h264.txt -n -t 5000 -o /dev/shm/prueba.h264
 pts_report /dev/shm/ts_h264.txt
 rm -f /dev/shm/prueba.* /dev/shm/ts_raw.txt /dev/shm/ts_h264.txt
