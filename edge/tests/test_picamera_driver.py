@@ -226,3 +226,22 @@ def test_write_failure_reaches_on_error_and_stops_writing(monkeypatch, profile, 
     monkeypatch.setattr(SegmentWriter, "write", boom)
     segs, errors = run_driver(profile, tmp_path)
     assert segs == [] and len(errors) == 1 and "No space left" in errors[0]
+
+
+def test_a_stalled_camera_is_reported_instead_of_recording_an_empty_clip(
+    monkeypatch, profile, tmp_path
+):
+    import time
+
+    from agent.drivers import camera as camera_mod
+
+    install_fake_picamera2(monkeypatch, frames=0)  # the pipeline never delivers a frame
+    monkeypatch.setattr(camera_mod, "STALL_S", 0.05)
+    segs, errors = [], []
+    cam = PiCamera()
+    cam.start(profile, tmp_path / "out", segs.append, errors.append)
+    deadline = time.monotonic() + 5
+    while not errors and time.monotonic() < deadline:
+        time.sleep(0.05)
+    cam.stop()
+    assert segs == [] and len(errors) == 1 and "camera stalled" in errors[0]

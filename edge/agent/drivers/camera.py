@@ -25,6 +25,7 @@ from fitlab_sdk.timing import clock_offset_ns
 from agent.profiles import Profile
 
 log = logging.getLogger(__name__)
+STALL_S = 2.0  # no frame for this long while recording = the camera pipeline has stalled
 
 
 @dataclass
@@ -308,7 +309,10 @@ class PiCamera:
                 kw["lores"] = {"size": (c.lores.width, c.lores.height), "format": "YUV420"}
             cam.configure(cam.create_video_configuration(**kw))
 
+            last_frame = [time.monotonic()]
+
             def on_request(request) -> None:
+                last_frame[0] = time.monotonic()
                 if not first_sensor_ns:
                     first_sensor_ns.append(request.get_metadata()["SensorTimestamp"])
 
@@ -333,7 +337,13 @@ class PiCamera:
             encoder.output = _SegmentOutput()
             cam.start_encoder(encoder)
             cam.start()
-            self._stop.wait()
+            # watchdog: libcamera can stall ("Camera frontend has timed out") and then no frame
+            # arrives; without this the agent would keep "recording" an empty clip until stopped.
+            while not self._stop.wait(1.0):
+                if time.monotonic() - last_frame[0] > STALL_S:
+                    log.error("no frames for %.0f s: camera stalled", STALL_S)
+                    on_error(f"camera stalled: no frames for {STALL_S:.0f} s")
+                    break
             cam.stop_encoder()
             cam.stop()
         except Exception as exc:
