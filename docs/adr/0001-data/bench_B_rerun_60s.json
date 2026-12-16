@@ -1,0 +1,20 @@
+[
+  {
+    "frames": 6839,
+    "real_fps": 120.12,
+    "expected_frames": 7006,
+    "missing_frames": 167,
+    "dropped_pct": 2.384,
+    "max_gap_ms": 83.24,
+    "elapsed_s": 60.03,
+    "span_s": 58.32,
+    "option": "B",
+    "file_mb": 1565.6,
+    "cpu_mean_pct": 68.3,
+    "cpu_max_pct": 99.5,
+    "temp_max_c": 77.9,
+    "throttled_before": "throttled=0x0",
+    "throttled_after": "throttled=0x0",
+    "passes": false
+  }
+]

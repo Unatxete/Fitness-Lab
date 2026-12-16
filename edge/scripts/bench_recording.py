@@ -99,9 +99,11 @@ def run_option(opt: str, seconds: int) -> dict:
 
     cam = Picamera2()
     frame_us = int(1e6 / FPS)
-    stream_format = "YUV420" if opt == "C" else "RGB888"
+    # Same as the agent: YUV420 main stream and the 1536x864 sensor mode pinned. RGB888 without a
+    # pinned mode stalls the ISP at 120 fps ("Camera frontend has timed out").
     cfg = cam.create_video_configuration(
-        main={"size": (W, H), "format": stream_format},
+        main={"size": (W, H), "format": "YUV420"},
+        sensor={"output_size": (1536, 864), "bit_depth": 10},
         controls={
             "FrameDurationLimits": (frame_us, frame_us),
             "ExposureTime": 1500,
@@ -156,6 +158,11 @@ def run_option(opt: str, seconds: int) -> dict:
 
     size_mb = round(os.path.getsize(out) / 1e6, 1)
     res = analyse(ts_ns, elapsed)
+    # Gaps are only measured between frames received: a capture that stalls midway shows 0 gaps.
+    # Require the frames to span the measured time (startup tolerance 0.5 s).
+    span_s = (ts_ns[-1] - ts_ns[0]) / 1e9 if len(ts_ns) > 1 else 0.0
+    covered = span_s >= elapsed - 0.5
+    res["span_s"] = round(span_s, 2)
     res.update(
         option=opt,
         file_mb=size_mb,
@@ -164,7 +171,7 @@ def run_option(opt: str, seconds: int) -> dict:
         temp_max_c=max(mon.temp) if mon.temp else None,
         throttled_before=throttled_before,
         throttled_after=vcgencmd("get_throttled"),
-        passes=(res.get("dropped_pct", 100) == 0 and elapsed >= min(seconds, 60) - 1),
+        passes=(res.get("dropped_pct", 100) == 0 and elapsed >= min(seconds, 60) - 1 and covered),
     )
     shutil.rmtree(BUF_DIR, ignore_errors=True)
     return res

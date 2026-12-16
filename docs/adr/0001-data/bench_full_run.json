@@ -1,0 +1,53 @@
+[
+  {
+    "frames": 7198,
+    "real_fps": 120.12,
+    "expected_frames": 7198,
+    "missing_frames": 0,
+    "dropped_pct": 0.0,
+    "max_gap_ms": 8.34,
+    "elapsed_s": 60.02,
+    "option": "A",
+    "file_mb": 332.2,
+    "cpu_mean_pct": 34.6,
+    "cpu_max_pct": 50.4,
+    "temp_max_c": 62.0,
+    "throttled_before": "throttled=0x0",
+    "throttled_after": "throttled=0x0",
+    "passes": true
+  },
+  {
+    "frames": 1355,
+    "real_fps": 120.12,
+    "expected_frames": 1355,
+    "missing_frames": 0,
+    "dropped_pct": 0.0,
+    "max_gap_ms": 8.33,
+    "elapsed_s": 60.01,
+    "option": "B",
+    "file_mb": 201.3,
+    "cpu_mean_pct": 11.5,
+    "cpu_max_pct": 68.0,
+    "temp_max_c": 62.6,
+    "throttled_before": "throttled=0x0",
+    "throttled_after": "throttled=0x0",
+    "passes": true
+  },
+  {
+    "frames": 1182,
+    "real_fps": 120.12,
+    "expected_frames": 1182,
+    "missing_frames": 0,
+    "dropped_pct": 0.0,
+    "max_gap_ms": 8.33,
+    "elapsed_s": 10.01,
+    "option": "C",
+    "file_mb": 1089.3,
+    "cpu_mean_pct": 6.7,
+    "cpu_max_pct": 9.0,
+    "temp_max_c": 53.2,
+    "throttled_before": "throttled=0x0",
+    "throttled_after": "throttled=0x0",
+    "passes": true
+  }
+]

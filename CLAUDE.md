@@ -595,18 +595,18 @@ Los paneles de cada módulo se cargan según `panels` del manifest.
 
 - [ ] Montaje de la Pi 5: cable de cámara de Pi 5, refrigeración y fuente (§3.1).
 - [ ] Verificaciones de hardware (§15) registradas.
-- [ ] Benchmark de grabación en la Pi 5 (`edge/scripts/bench_recording.py`): H.264 software vs MJPEG vs crudo en RAM a 1280×720 @ 120 fps durante 60 s, midiendo fotogramas perdidos, CPU y temperatura → ADR con la opción elegida.
+- [x] Benchmark de grabación en la Pi 5 (`edge/scripts/bench_recording.py`): H.264 software vs MJPEG vs crudo en RAM a 1280×720 @ 120 fps durante 60 s, midiendo fotogramas perdidos, CPU y temperatura → ADR con la opción elegida (`docs/adr/0001-recording-format.md`: **A, H.264 por software**).
 - [x] Repo con tooling (`uv`, `ruff`, `pytest`, `pre-commit`) y CI básica (incluye `shellcheck`). `pnpm` llega con el dashboard.
 - [x] `docker-compose.yml` con mosquitto, db (Timescale), redis (Valkey, ADR 0002), api (HTTPS), grafana. El servicio `dashboard` queda aplazado.
 - [x] Modelo de datos (§8) + migraciones Alembic.
 - [x] SDK: esquema de manifest, eventos, `ModuleWorker`, `ModuleContext`, utilidades de tiempo.
 - [x] API: atletas, estaciones, sesiones (start/stop), subida de media, registro de módulos.
 - [x] Puente MQTT ↔ cola de trabajos (el consumidor de la cola y el backend de `ModuleContext` están pendientes).
-- [ ] chrony: servidor como fuente NTP; agente informa del desfase. (Configuración hecha por `setup_server.sh`/`setup_pi.sh`; falta verificarlo con la Pi real.)
-- [ ] Agente edge (hecho con cámara simulada; el driver `PiCamera` usa libav y corta por fotograma clave, probado solo con un picamera2 falso: sigue sin verificar en la Pi): registro/heartbeat, comandos, perfiles, driver de cámara (ajustes fijos + pts), driver BME280/BMP280, grabación por segmentos en `/dev/shm` + subida continua con reintentos y presupuesto de RAM, servicio systemd.
-- [ ] Dashboard: atletas, crear sesión, iniciar/parar, reproducir clip con su ambiente. **Aplazado** hasta tener el resto funcionando; mientras tanto `infra/scripts/lab_check.sh` cubre el criterio de "Hecho cuando".
+- [x] chrony: servidor como fuente NTP; agente informa del desfase. Verificado con la Pi real (0,05–0,9 ms).
+- [x] Agente edge: registro/heartbeat, comandos, perfiles, driver de cámara (ajustes fijos + pts, libav H.264), driver BME280/BMP280, grabación por segmentos en `/dev/shm` + subida continua con reintentos y presupuesto de RAM, servicio systemd. Verificado con la IMX708 real el 2026-12-09 y el 2026-12-16.
+- [ ] Dashboard: atletas, crear sesión, iniciar/parar, reproducir clip con su ambiente. Implementado y desplegado (servido por la API en `/`, 9c2bdff); falta que el equipo lo pruebe de punta a punta en el navegador. Sin sensor de ambiente no hay ambiente en la sesión. `infra/scripts/lab_check.sh` cubre el resto del criterio de "Hecho cuando".
 - [x] Grafana: estado de estación y ambiente.
-- [ ] Instalación automática: `infra/setup_server.sh` (Ubuntu), `infra/scripts/add_station.sh` + `edge/deploy/setup_pi.sh` (Pi), `infra/scripts/verify_server.sh` y `infra/scripts/lab_check.sh`. `setup_server.sh` y `verify_server.sh` verificados en el servidor real el 2026-12-09; `add_station.sh` y `lab_check.sh` probados solo con estación simulada: falta la Pi real (guía: `docs/instalacion.md`).
+- [x] Instalación automática: `infra/setup_server.sh` (Ubuntu), `infra/scripts/add_station.sh` + `edge/deploy/setup_pi.sh` (Pi), `infra/scripts/verify_server.sh` y `infra/scripts/lab_check.sh`. Todos verificados con el servidor y la Pi reales (`lab_check.sh pi5 --no-env`: LAB OK el 2026-12-16; guía: `docs/instalacion.md`).
 
 **Hecho cuando**: desde el dashboard se inicia una sesión, la Pi graba 10 s a 1280×720 @ 120 fps, el clip aparece reproducible en el dashboard con sus pts y la temperatura/humedad de la sesión, y los pts confirman < 1 % de fotogramas perdidos.
 
@@ -714,7 +714,9 @@ lsusb
 | SO y GPU del ordenador servidor | Ubuntu 24.04 con GNOME, **RTX 4060 Ti 8 GB**, 32 GB de RAM, 16 CPU (corrige el "4070 Ti" anotado el 2026-11-30) | 2026-12-09 |
 | VRAM exacta, driver y GPU desde contenedores (`infra/scripts/verify_server.sh`) | 8188 MiB, driver 580.196.07, GPU visible desde contenedores | 2026-12-09 |
 | `setup_server.sh` y `verify_server.sh` en el servidor real | Todo en verde (API HTTPS, MQTT TLS, chrony, servicios, GPU) | 2026-12-09 |
-| `add_station.sh` y `lab_check.sh` con la Pi real | _pendiente_ | |
+| `add_station.sh` y `lab_check.sh` con la Pi real | `lab_check.sh pi5 --no-env`: **LAB OK**. 1 segmento, 1139 fotogramas, 120,12 fps, 0,0 % perdidos, reproducción `video/mp4`, desfase de reloj 0,05 ms | 2026-12-16 |
+| Benchmark A/B/C a 1280×720 @ 120 fps (ADR 0001) | A (H.264): 0 % perdidos en 60 s, CPU 35 %, 62 °C. B (MJPEG): 2,4 % perdidos, 78 °C, 1,5 GB. C (crudo): 0 % en 10 s, 1,09 GB. Gana A | 2026-12-16 |
+| mosquitto caído en el servidor | Salió con código 255 el 2026-12-15 09:07, justo al reiniciarse la API, y no se reinició solo; se levantó con `docker compose up -d`. Causa sin determinar (avisa de permisos del fichero `acl`) | 2026-12-16 |
 | Pi 5 real: SO, `edge/deploy/install.sh` y API de picamera2 | Pi 5 de 4 GB con Raspberry Pi OS 64 bits (Debian 13 trixie), por Wi-Fi. `install.sh` termina bien (picamera2 0.3.39, python3-av 14.2, servicio habilitado). Firmas de `LibavH264Encoder`/`Output` comprobadas; el codificador da el tiempo relativo al primer fotograma | 2026-12-09 |
 | Cámara en la Pi 5 real (`rpicam-hello --list-cameras`) | En el conector **CAM1** el autodetectado no la veía (`camera_auto_detect=1`); funciona forzando `camera_auto_detect=0` + `dtoverlay=imx708,cam1` en `/boot/firmware/config.txt` (copia en `config.txt.fitlab-bak`). Las cámaras CSI solo se detectan al arrancar: tras tocar el cable hay que reiniciar | 2026-12-09 |
 
@@ -825,6 +827,7 @@ lsusb
 - 2026-11-25 — Pi 5 de 4 GB: crudo solo para tomas cortas (~10 s), grabación por segmentos de 10 s con subida continua y presupuesto de RAM de 1 GB.
 - 2026-12-02 — Scripts de instalación automática (servidor, Pi, alta de estación, verificación y prueba de punta a punta). La cola pasa a Valkey (ADR 0002), la API sirve HTTPS con el certificado del laboratorio y el agente acepta `API_CA_FILE`. `gen_certs.sh` crea la CA con `keyUsage` (Python ≥ 3.13 lo exige). Dashboard aplazado.
 - 2026-12-09 — `setup_server.sh` verificado en el servidor real (Ubuntu 24.04 con GNOME, **RTX 4060 Ti de 8 GB**, driver 580, GPU visible desde contenedores); se corrige el "4070 Ti" de §22. `setup_server.sh` ahora reinicia mosquitto y la API al reemitir el certificado, compara la IP del certificado de forma exacta, acepta `LAN_IP` y comprueba que `nvidia-smi` responde. Driver de cámara: `LibavH264Encoder` (la Pi 5 no tiene H.264 por hardware), modo de sensor fijado por perfil (`sensor_size`), segmentos cortados en fotograma clave con pts de los fotogramas escritos, errores de cámara a `on_error`. `add_station.sh` comprueba SSH, reinicia la Pi una vez si falta I2C; `lab_check.sh --no-env`. `install.sh` probado en la Pi 5 real y las firmas de picamera2 comprobadas; la cámara no se detecta (falta revisar el cableado), así que la grabación, `add_station.sh` y `lab_check.sh` siguen sin probarse con hardware.
+- 2026-12-16 — Fase 0 cerrada salvo el sensor de ambiente y el montaje. Benchmark de grabación en la Pi 5 y ADR 0001 (H.264 por software). `bench_recording.py` corregido: usa YUV420 con el modo del sensor fijado y exige que los fotogramas cubran el tiempo medido. Dashboard desplegado en el servidor; `lab_check.sh` con la Pi real: LAB OK.
 
 ---
 
