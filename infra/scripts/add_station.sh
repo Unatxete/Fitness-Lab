@@ -50,7 +50,9 @@ fi
 info "MQTT credentials for $station"
 pw=$(openssl rand -hex 24)   # a new password on every run keeps the bundle and the broker in sync
 MQTT_PASSWORD="$pw" ./infra/scripts/mosquitto_passwd.sh "$station"
-docker compose kill -s HUP mosquitto >/dev/null 2>&1   # reload users without dropping other stations
+# Refresh the broker's private copy of passwd, then reload users without dropping other stations.
+docker compose exec -T mosquitto install -o mosquitto -g mosquitto -m 0700 -t /mosquitto/config /mosquitto/src/passwd >/dev/null 2>&1
+docker compose kill -s HUP mosquitto >/dev/null 2>&1
 
 umask 077
 cat > "$work/agent.env" <<ENV

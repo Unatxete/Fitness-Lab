@@ -6,12 +6,19 @@ services:
     ports: ["8883:8883"]
     volumes:
       - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,z
-      - ./infra/mosquitto/acl:/mosquitto/config/acl:ro,z
-      - ./infra/mosquitto/passwd:/mosquitto/config/passwd:ro,z
+      # acl and passwd are copied inside the container, owned by `mosquitto` (the broker warns
+      # and a future version refuses files owned by anyone else). add_station.sh refreshes the copy.
+      - ./infra/mosquitto/acl:/mosquitto/src/acl:ro,z
+      - ./infra/mosquitto/passwd:/mosquitto/src/passwd:ro,z
       - ./infra/certs/ca.crt:/mosquitto/certs/ca.crt:ro,z
       - ./infra/certs/server.crt:/mosquitto/certs/server.crt:ro,z
       - ./infra/certs/server.key:/mosquitto/certs/server.key:ro,z
       - mosquitto-data:/mosquitto/data
+    command:
+      - sh
+      - -c
+      - install -o mosquitto -g mosquitto -m 0700 -t /mosquitto/config /mosquitto/src/acl /mosquitto/src/passwd
+        && exec /docker-entrypoint.sh /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
     restart: unless-stopped
 
   db:
